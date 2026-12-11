@@ -51,6 +51,7 @@ namespace A2WASPDiscordBot_Windows_App
         private static Task OnReadyAsync()
         {
             Log.Write("Bot is ready!", LogLevel.IMPORTANT);
+            AntiStackDiagnostics.Start(_client);
 
             // Run the long loop in the background so the gateway thread is never blocked.
             _ = Task.Run(async () =>
