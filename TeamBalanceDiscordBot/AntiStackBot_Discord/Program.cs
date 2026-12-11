@@ -40,8 +40,6 @@ namespace A2WASPDiscordBot_Windows_App
 
             // _client.MessageUpdated += MessageUpdated;
 
-            _client.ButtonExecuted += RoleButtonMenu.HandleButtonInteractionAsync;
-
             Log.Write("Initializing the bot...", LogLevel.INFO);
 
             _client.Ready += OnReadyAsync;
@@ -103,11 +101,7 @@ namespace A2WASPDiscordBot_Windows_App
             }
 
             // Create (only if needed) OR reuse the latest bot-authored status embed in that channel.
-            // Resolved before the button menu so that, on a fresh channel, the button menu is sent
-            // afterwards and ends up newer/below the embed rather than above it.
             IUserMessage statusMessage = await GetOrCreateStatusMessageAsync(channel, HistorySearchLimit);
-
-            await RoleButtonMenu.EnsureButtonMessageAsync(channel);
 
             while (true)
             {
@@ -178,7 +172,7 @@ namespace A2WASPDiscordBot_Windows_App
                 var msgs = await channel.GetMessagesAsync(historyLimit).FlattenAsync();
 
                 // Pick the newest message authored by THIS bot in the channel, excluding the
-                // notification button menu (which has components; the status embed never does).
+                // legacy button menus (which have components; the status embed never does).
                 var existing = msgs
                     .OfType<IUserMessage>()
                     .Where(m => m.Author != null && m.Author.Id == _client.CurrentUser.Id && !m.Components.Any())
