@@ -29,3 +29,9 @@ The extension handles the following data via it's MySQL database:
 - When it comes to the the mod/gamemode/mission itself, you should use special caution to handle player score counting securely (e.g. keep the whole logic server side and use `CfgFunctions` in Arma 3 for better security). See my `CfgFunctions` generator plugin for Visual Studio Code here: https://marketplace.visualstudio.com/items?itemName=Ezcoo.cfgfunctionsgeneratorarma3 or use my platform agnostic `CfgFunctions` generation Python script: https://github.com/Ezcoo/cfgfunctions-generator-py (more info about `CfgFunctions` in Arma 3 Wiki/BIKI: https://community.bistudio.com/wiki/Arma_3:_Functions_Library )
 - You might need to change the parameters of the entry point of this extension (`Dispatch.cs` main method) if you use this project in Arma 3.
 - The internal logging system used in this project should be really be replaced with external dependency to follow the best practices in development (and to avoid ugly fixes in the source code) – consider the logging system itself more as a showcase (apart from the circular dependency avoidance parts of it).
+
+## Skill-minute join recommendations
+
+Run `Team-Balance-Arma/antistack_join_balance.sql` on the existing AntiStack MySQL database before deploying the matching mission, extension, and Discord bot. The extension's database account needs SELECT, INSERT, and UPDATE access to the table. The bot account needs SELECT. The table stores the current recommendation for one server, consistent with the existing single-match database.
+
+The mission publishes a snapshot about every 30 seconds. Discord reads that snapshot directly and suppresses recommendations once the snapshot is 75 seconds old. The mission clears the snapshot at match start and end.

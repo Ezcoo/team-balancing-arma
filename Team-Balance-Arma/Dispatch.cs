@@ -1,5 +1,6 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Runtime.InteropServices;
 using System.Text;
 
@@ -25,6 +26,26 @@ namespace TeamBalanceArma
                 Log.Write("Database extension was called with arguments (starting from status code): " + args, LogLevel.VERBOSE);
 
                 // We use numeral procedure codes since it's a lot easier to handle (just numbers in input then) and we don't need that many different codes
+                if (args.StartsWith("1001,", StringComparison.Ordinal))
+                {
+                    string[] fields = args.Split(',');
+                    if (fields.Length != 6)
+                    {
+                        output.Append("[-1]");
+                        return;
+                    }
+
+                    var culture = CultureInfo.InvariantCulture;
+                    var style = NumberStyles.Float;
+                    int side = int.Parse(fields[1], culture);
+                    decimal gap = decimal.Parse(fields[2], style, culture);
+                    decimal adjustment = decimal.Parse(fields[3], style, culture);
+                    decimal westScore = decimal.Parse(fields[4], style, culture);
+                    decimal eastScore = decimal.Parse(fields[5], style, culture);
+                    output.Append(Match.QueueBalance(side, gap, adjustment, westScore, eastScore));
+                    return;
+                }
+
                 List<long> arguments = SplitInput(args);
 
                 long procedureCode = arguments[0];

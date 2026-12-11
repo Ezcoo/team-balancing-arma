@@ -1,4 +1,4 @@
-﻿using A2WASPDiscordBot_Windows_App;
+using A2WASPDiscordBot_Windows_App;
 using MySql.Data.MySqlClient;
 using System;
 using System.Data;
@@ -7,6 +7,31 @@ namespace AntiStackBot_Discord
 {
     static class Match
     {
+        public static int? GetRequiredJoinSide()
+        {
+            try
+            {
+                using (var conn = new MySqlConnection(GlobalVariables.dbConnectionString))
+                using (var cmd = conn.CreateCommand())
+                {
+                    conn.Open();
+                    cmd.CommandText = @"SELECT required_side
+                        FROM antistack_join_balance WHERE id = 1 AND required_side BETWEEN 0 AND 2
+                        AND sampled_at_utc >= UTC_TIMESTAMP() - INTERVAL 75 SECOND";
+                    using (var reader = cmd.ExecuteReader())
+                    {
+                        if (reader.Read())
+                            return reader.GetInt32(0);
+                    }
+                }
+            }
+            catch (MySqlException exception)
+            {
+                Log.Write("Could not read AntiStack join balance: " + exception.Message, LogLevel.ERROR);
+            }
+            return null;
+        }
+
         public static string GetMap()
         {
             string map = "None";

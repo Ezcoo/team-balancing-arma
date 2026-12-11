@@ -1,4 +1,4 @@
-﻿using AntiStackBot_Discord;
+using AntiStackBot_Discord;
 using Discord;
 using Discord.WebSocket;
 using System;
@@ -266,66 +266,31 @@ namespace A2WASPDiscordBot_Windows_App
         {
             string message = "";
 
-            double skillWest = PlayerList.GetSideTotalSkill(Side.WEST);
-            double skillEast = PlayerList.GetSideTotalSkill(Side.EAST);
-
-            int playersCountWest = PlayerList.GetPlayerCountOnSide(Side.WEST);
-            int playersCountEast = PlayerList.GetPlayerCountOnSide(Side.EAST);
-
-            double percentageLowerLimit = 0.85;
-            double percentageUpperLimit = 1.20;
-
-            if (Match.GetMap() == "None")
+            string currentMap = Match.GetMap();
+            if (currentMap == "None")
             {
                 message = "\n**A new match is currently starting!**";
             }
             else
             {
-
-                // Saved for later possible use
-                /*
-                message =
-                "\n \nBLUFOR total skill: **"
-                + skillWest
-                + "**\nOPFOR total skill:  **"
-                + skillEast
-                + "** \n \nYou should join: ";
-                */
-
-                message += "\n\nTo ensure fair and fun gaming experience for \neveryone, **please join the following side**: \n\n-------------\n";
-
-                if (skillWest == skillEast)
+                int? requiredSide = Match.GetRequiredJoinSide();
+                if (!requiredSide.HasValue)
                 {
-                    message += PlayerList.GetSideEmote(Side.WEST) + " **OR** " + PlayerList.GetSideEmote(Side.EAST) + " **- choose freely! :)**";
+                    message = "\n**Team recommendation unavailable.**";
                 }
                 else
                 {
-                    message += PlayerList.GetSideEmote(PlayerList.GetSideWherePlayerShouldJoin()) + " **" + PlayerList.GetSideWherePlayersShouldJoinString() + "**";
-                }
-
-                message += "\n-------------\n";
-
-                // message += "Total skill (BLUFOR): **" + skillWest + "** \nTotal skill (OPFOR):  **" + skillEast + "**";
-
-                // message += "\n-------------\n\n";
-
-                // If player count is low,
-                // warn players about possibly quickly changing side value
-                if ((playersCountWest + playersCountEast) > 8)
-                {
-                    message += "** -- NOTE -- ** \nBecause of the current player count, the \nteam that you should join might change quickly.";
-                }
-                else
-                {
-                    // If skill difference between teams is within given threshold,
-                    // warn players about possibly quickly changing side value
-                    if (
-                        ((skillWest * percentageLowerLimit) > skillEast) ||
-                        ((skillWest * percentageUpperLimit) < skillEast) ||
-                        ((skillEast * percentageLowerLimit) > skillWest) ||
-                        ((skillEast * percentageUpperLimit) < skillWest))
+                    switch (requiredSide.Value)
                     {
-                        // message += "** -- NOTE -- ** \nThe skill difference between teams is very small at this moment.\nBecause of that, the team that you should join might change quickly.";
+                        case 0:
+                            message = "\nNew joiners can choose either side.";
+                            break;
+                        case 1:
+                            message = "\nNew joiners should pick " + PlayerList.GetSideEmote(Side.WEST) + " **BLUFOR**.";
+                            break;
+                        case 2:
+                            message = "\nNew joiners should pick " + PlayerList.GetSideEmote(Side.EAST) + " **OPFOR**.";
+                            break;
                     }
                 }
 
@@ -338,7 +303,6 @@ namespace A2WASPDiscordBot_Windows_App
                     + (PlayerList.GetPlayerCountOnSide(Side.WEST) + PlayerList.GetPlayerCountOnSide(Side.EAST))
                     + "**";
 
-                string currentMap = Match.GetMap();
 
                 if (currentMap == "Chernarus")
                 {
