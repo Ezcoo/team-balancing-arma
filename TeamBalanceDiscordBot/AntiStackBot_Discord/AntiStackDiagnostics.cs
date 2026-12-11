@@ -183,11 +183,11 @@ namespace A2WASPDiscordBot_Windows_App
                 2 => PlayerList.GetSideEmote(Side.EAST) + " **OPFOR**",
                 _ => "**Either side**"
             };
-            const string Signed = "+0.####;-0.####;0";
+            const string Signed = "+0.##;-0.##;0";
             return embed
                 .WithDescription($"New joiners should pick {side}.")
-                .AddField("BLUFOR", FormatTeam(sample.West), inline: true)
-                .AddField("OPFOR", FormatTeam(sample.East), inline: true)
+                .AddField(PlayerList.GetSideEmote(Side.WEST) + " BLUFOR", FormatTeam(sample.West), inline: true)
+                .AddField(PlayerList.GetSideEmote(Side.EAST) + " OPFOR", FormatTeam(sample.East), inline: true)
                 .AddField("Balance calculation",
                     $"Skill-minute gap (BLUFOR − OPFOR): **{sample.Gap.ToString(Signed)}**\n" +
                     $"Signed skill adjustment: **{sample.Adjustment.ToString(Signed)}**\n" +
@@ -200,6 +200,6 @@ namespace A2WASPDiscordBot_Windows_App
         }
 
         private static string FormatTeam(Team team) =>
-            $"Players: **{team.Players}**\nRaw skill: **{team.RawSkill:0.####}**\nEffective skill: **{team.EffectiveSkill:0.####}**";
+            $"Players: **{team.Players}**\nRaw skill: **{team.RawSkill:0.#}**\nEffective skill: **{team.EffectiveSkill:0.#}**";
     }
 }
