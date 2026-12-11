@@ -22,15 +22,11 @@ namespace A2WASPDiscordBot_Windows_App
         static string BotToken = Environment.GetEnvironmentVariable("discordBotToken");
         static string NotifyRoleThresholdsRaw = Environment.GetEnvironmentVariable("notifyRoleThresholds");
         static string NotifyChannel = Environment.GetEnvironmentVariable("notifyChannel");
-        static string PlayIntentEnabledRaw = Environment.GetEnvironmentVariable("playIntentEnabled");
 
         public static readonly string dbConnectionString = @"server=localhost;uid=" + uidEnvVariable + ";pwd=" + passwordEnvVariable + ";database=" + databaseEnvVariable;
 
         // Format: "threshold:roleId,threshold:roleId,..." e.g. "5:111...,10:222...,15:333...,20:444..."
         public static readonly Dictionary<int, ulong> NotifyRoleThresholds = ParseNotifyRoleThresholds(NotifyRoleThresholdsRaw);
-
-        // Set to "true" or "1" to enable the "I want to play" gather feature.
-        public static readonly bool PlayIntentEnabled = string.Equals(PlayIntentEnabledRaw, "true", StringComparison.OrdinalIgnoreCase) || PlayIntentEnabledRaw == "1";
 
         public static readonly string logsFolder = @"\Logs\";
         public static readonly string dataFolder = @"\Data\";

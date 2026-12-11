@@ -32,8 +32,7 @@ namespace A2WASPDiscordBot_Windows_App
             {
                 var msgs = await channel.GetMessagesAsync(100).FlattenAsync();
 
-                // Match specifically on our own button id prefix, so this doesn't collide with
-                // the separate play-intent menu message (which also uses buttons now).
+                // Find this menu by its notification button prefix.
                 var existing = msgs
                     .OfType<IUserMessage>()
                     .Where(m => m.Author != null && m.Author.Id == GlobalVariables.client.CurrentUser.Id
