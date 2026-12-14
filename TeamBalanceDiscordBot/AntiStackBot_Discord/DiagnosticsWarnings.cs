@@ -9,14 +9,16 @@ namespace A2WASPDiscordBot_Windows_App
     {
         private const decimal SkillJump = 5m;
         // The mission can take two minutes to reconcile the active database roster.
-        private static readonly TimeSpan MismatchGrace = TimeSpan.FromSeconds(20);
-        private static readonly TimeSpan MaxSampleGap = TimeSpan.FromSeconds(20);
+        private static readonly TimeSpan MismatchGrace = TimeSpan.FromSeconds(10);
+        private static readonly TimeSpan MaxSampleGap = TimeSpan.FromSeconds(10);
 
         internal sealed record PlayerSkill(string Guid, string Name, decimal Skill, int Side = 0);
         internal sealed record Roster(PlayerSkill[] Players, string[] IngameIds, int? TrackedCount);
 
         private DateTimeOffset? previousSample;
         private readonly Dictionary<string, decimal> previousSkills = new();
+        private sealed record SkillMismatch(string Roster, DateTimeOffset Since, bool Reported);
+        private readonly Dictionary<int, SkillMismatch> skillMismatches = new();
         private (string Roster, int Tracked)? mismatch;
         private DateTimeOffset mismatchSince;
         private bool mismatchReported;
@@ -30,7 +32,8 @@ namespace A2WASPDiscordBot_Windows_App
                 : JsonSerializer.Deserialize<Roster>(payload);
         }
 
-        internal string[] Observe(DateTimeOffset? sampledAt, string payload, DateTimeOffset now)
+        internal string[] Observe(DateTimeOffset? sampledAt, string payload, DateTimeOffset now,
+            (decimal West, decimal East)? rawTotals)
         {
             if (!sampledAt.HasValue || payload == null || now - sampledAt.Value > MaxSampleGap)
             {
@@ -84,6 +87,16 @@ namespace A2WASPDiscordBot_Windows_App
                 previousSkills.Remove(absent);
 
             previousSample = sampledAt;
+            if (rawTotals.HasValue && roster.IngameIds != null &&
+                roster.Players.All(player => (player.Side == 1 || player.Side == 2) && !string.IsNullOrEmpty(player.Guid)))
+            {
+                CheckSkillTotal(roster.Players, 1, rawTotals.Value.West, sampledAt.Value, warnings);
+                CheckSkillTotal(roster.Players, 2, rawTotals.Value.East, sampledAt.Value, warnings);
+            }
+            else
+            {
+                skillMismatches.Clear();
+            }
             if (roster.IngameIds == null || !roster.TrackedCount.HasValue)
             {
                 mismatch = null;
@@ -113,10 +126,37 @@ namespace A2WASPDiscordBot_Windows_App
             return warnings.ToArray();
         }
 
+        private void CheckSkillTotal(PlayerSkill[] players, int side, decimal rawTotal, DateTimeOffset sampledAt, List<string> warnings)
+        {
+            var team = players.Where(player => player.Side == side).DistinctBy(player => player.Guid).ToArray();
+            // The game rounds the raw side total to one decimal before publishing it.
+            decimal listedTotal = Math.Round(team.Sum(player => player.Skill), 1);
+            rawTotal = Math.Round(rawTotal, 1);
+            if (listedTotal == rawTotal)
+            {
+                skillMismatches.Remove(side);
+                return;
+            }
+
+            string roster = string.Join(",", team.Select(player => player.Guid).OrderBy(guid => guid, StringComparer.Ordinal));
+            if (!skillMismatches.TryGetValue(side, out SkillMismatch mismatch) || mismatch.Roster != roster)
+            {
+                mismatch = new SkillMismatch(roster, sampledAt, false);
+                skillMismatches[side] = mismatch;
+            }
+            if (mismatch.Reported || sampledAt - mismatch.Since < MismatchGrace)
+                return;
+
+            var (teamSide, name) = side == 1 ? (Side.WEST, "BLUFOR") : (Side.EAST, "OPFOR");
+            warnings.Add($"{PlayerList.GetSideEmote(teamSide)} **{name} raw skill mismatch**: listed players total **{listedTotal:0.#}**, in-game raw total **{rawTotal:0.#}**.");
+            skillMismatches[side] = mismatch with { Reported = true };
+        }
+
         private void Reset()
         {
             previousSample = null;
             previousSkills.Clear();
+            skillMismatches.Clear();
             mismatch = null;
         }
     }

@@ -88,7 +88,8 @@ namespace A2WASPDiscordBot_Windows_App
                     sample == null ? "" : $"{sample.SampledAt:O}|{updateAge}", () => BuildEmbed(sample, updateAge));
                 await UpdateMessageAsync(channel, botId, roster, RosterKey, RosterTitle,
                     sample?.Roster == null ? "" : $"{sample.Roster}|{updateAge}", () => BuildRosterEmbed(sample?.Roster, updateAge));
-                string[] newWarnings = warnings.Observe(sample?.SampledAt, sample?.Roster, now);
+                string[] newWarnings = warnings.Observe(sample?.SampledAt, sample?.Roster, now,
+                    sample == null ? null : (sample.West.RawSkill, sample.East.RawSkill));
                 string warningText = warningHistory.Update(newWarnings, now);
                 pendingDirectWarnings.RemoveAll(warning => now - warning.AddedAt >= TimeSpan.FromHours(48));
                 pendingDirectWarnings.AddRange(newWarnings.Select(warning => (now, warning)));
