@@ -4,7 +4,6 @@ using Discord.WebSocket;
 using MySql.Data.MySqlClient;
 using System;
 using System.Linq;
-using System.Text.Json;
 using System.Text.RegularExpressions;
 using System.Threading;
 using System.Threading.Tasks;
@@ -23,7 +22,6 @@ namespace A2WASPDiscordBot_Windows_App
         private sealed record Team(int Players, decimal RawSkill, decimal EffectiveSkill);
         private sealed record Sample(int Side, Team West, Team East, decimal Gap, decimal Adjustment,
             decimal Weight, decimal HeadcountModifier, bool RecommendationQueued, DateTimeOffset SampledAt, string Roster);
-        private sealed record PlayerSkill(string Name, decimal Skill);
 
         private sealed class DiagnosticMessage
         {
@@ -71,6 +69,8 @@ namespace A2WASPDiscordBot_Windows_App
         {
             var balance = new DiagnosticMessage();
             var roster = new DiagnosticMessage();
+            var warnings = new DiagnosticsWarnings();
+            DateTimeOffset nextCleanup = DateTimeOffset.UtcNow;
             while (true)
             {
                 Sample sample = ReadSample();
@@ -78,7 +78,40 @@ namespace A2WASPDiscordBot_Windows_App
                     sample?.SampledAt.ToString("O") ?? "", () => BuildEmbed(sample));
                 await UpdateMessageAsync(channel, botId, roster, RosterKey, RosterTitle,
                     sample?.Roster ?? "", () => BuildRosterEmbed(sample?.Roster));
+                await PublishWarningsAsync(channel, warnings.Observe(sample?.SampledAt, sample?.Roster, DateTimeOffset.UtcNow));
+                if (DateTimeOffset.UtcNow >= nextCleanup)
+                {
+                    await NotificationMessageCleanup.SweepAsync();
+                    nextCleanup = DateTimeOffset.UtcNow.AddSeconds(30);
+                }
                 await Task.Delay(TimeSpan.FromSeconds(5));
+            }
+        }
+
+        private static async Task PublishWarningsAsync(SocketTextChannel channel, string[] lines)
+        {
+            if (lines.Length == 0)
+                return;
+
+            foreach (string line in lines)
+                Log.Write("AntiStack diagnostics warning: " + line, LogLevel.WARNING);
+
+            // The mission roster can fill more than one embed when many ratings change together.
+            foreach (var group in lines.Chunk(35))
+            {
+                try
+                {
+                    var message = await channel.SendMessageAsync(
+                        embed: new EmbedBuilder().WithTitle("ANTISTACK WARNING")
+                            .WithDescription(string.Join("\n", group)).WithColor(Color.Orange)
+                            .WithCurrentTimestamp().Build(),
+                        allowedMentions: AllowedMentions.None);
+                    NotificationMessageCleanup.TrackForDeletion(channel.Id, message.Id, TimeSpan.FromHours(48));
+                }
+                catch (Exception exception)
+                {
+                    Log.Write("Could not send AntiStack warning: " + exception.Message, LogLevel.ERROR);
+                }
             }
         }
 
@@ -221,7 +254,7 @@ namespace A2WASPDiscordBot_Windows_App
             if (roster == null)
                 return embed.WithDescription("Waiting for a fresh player roster.").Build();
 
-            var players = JsonSerializer.Deserialize<PlayerSkill[]>(roster);
+            var players = DiagnosticsWarnings.ParseRoster(roster)?.Players;
             if (players == null || players.Length == 0)
                 return embed.WithDescription("No players on either team.").Build();
 
@@ -231,7 +264,7 @@ namespace A2WASPDiscordBot_Windows_App
             return embed.WithDescription(string.Join("\n", lines)).Build();
         }
 
-        private static string FormatPlayerName(string name)
+        internal static string FormatPlayerName(string name)
         {
             string singleLine = Regex.Replace(name ?? "", @"[\p{Cc}\p{Cf}\s]+", " ").Trim();
             if (singleLine.Length == 0)

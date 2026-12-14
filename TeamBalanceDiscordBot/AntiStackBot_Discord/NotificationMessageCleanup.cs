@@ -1,8 +1,10 @@
 using Discord;
+using Discord.Net;
 using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Text.Json;
+using System.Threading;
 using System.Threading.Tasks;
 
 namespace A2WASPDiscordBot_Windows_App
@@ -13,6 +15,7 @@ namespace A2WASPDiscordBot_Windows_App
     {
         private static readonly string FilePath = GlobalVariables.dataFolder + "PendingNotificationDeletions.json";
         private static readonly object FileLock = new object();
+        private static readonly SemaphoreSlim SweepLock = new SemaphoreSlim(1);
 
         private class Entry
         {
@@ -33,42 +36,50 @@ namespace A2WASPDiscordBot_Windows_App
 
         public static async Task SweepAsync()
         {
-            List<Entry> entries;
-            lock (FileLock)
-            {
-                entries = LoadEntries();
-            }
-
-            if (entries.Count == 0)
-            {
+            if (!await SweepLock.WaitAsync(0))
                 return;
-            }
 
-            DateTime now = DateTime.UtcNow;
-            var due = entries.FindAll(e => e.ExpiresAtUtc <= now);
-            var remaining = entries.FindAll(e => e.ExpiresAtUtc > now);
-
-            foreach (var entry in due)
+            try
             {
-                try
+                List<Entry> due;
+                lock (FileLock)
+                    due = LoadEntries().FindAll(entry => entry.ExpiresAtUtc <= DateTime.UtcNow);
+
+                var removed = new HashSet<(ulong ChannelId, ulong MessageId)>();
+                foreach (var entry in due)
                 {
-                    // Resolved via REST rather than the socket cache, since DM channels aren't
-                    // reliably cached by the gateway after a restart until the user messages again.
-                    if (await GlobalVariables.client.Rest.GetChannelAsync(entry.ChannelId) is IMessageChannel channel)
+                    try
                     {
-                        await channel.DeleteMessageAsync(entry.MessageId);
+                        if (await GlobalVariables.client.Rest.GetChannelAsync(entry.ChannelId) is IMessageChannel channel)
+                        {
+                            await channel.DeleteMessageAsync(entry.MessageId);
+                            removed.Add((entry.ChannelId, entry.MessageId));
+                        }
+                    }
+                    catch (HttpException exception) when (exception.DiscordCode == DiscordErrorCode.UnknownMessage ||
+                        exception.DiscordCode == DiscordErrorCode.UnknownChannel)
+                    {
+                        removed.Add((entry.ChannelId, entry.MessageId));
+                    }
+                    catch (Exception exception)
+                    {
+                        Log.Write($"Failed to delete expired notification message {entry.MessageId}: {exception.Message}", LogLevel.ERROR);
                     }
                 }
-                catch (Exception ex)
+
+                if (removed.Count > 0)
                 {
-                    // Message may already be gone (manually deleted) - drop it from tracking regardless.
-                    Log.Write($"Failed to delete expired notification message {entry.MessageId}: " + ex, LogLevel.ERROR);
+                    lock (FileLock)
+                    {
+                        var entries = LoadEntries();
+                        entries.RemoveAll(entry => removed.Contains((entry.ChannelId, entry.MessageId)));
+                        SaveEntries(entries);
+                    }
                 }
             }
-
-            lock (FileLock)
+            finally
             {
-                SaveEntries(remaining);
+                SweepLock.Release();
             }
         }
 

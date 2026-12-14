@@ -24,12 +24,15 @@ namespace TeamBalanceArma
         {
             decimal[] sample = null;
             Dictionary<long, string> roster = null;
+            string[] ingameIds = null;
             if (command != "1005")
             {
-                string[] sections = command.Split(new[] { '|' }, 2);
+                string[] sections = command.Split(new[] { '|' }, 3);
                 string[] parts = sections[0].Split(',');
-                if (sections.Length == 2)
+                if (sections.Length >= 2)
                     roster = ParseRoster(sections[1]);
+                if (sections.Length == 3)
+                    ingameIds = sections[2].Split(new[] { ',' }, StringSplitOptions.RemoveEmptyEntries);
                 if (parts.Length != Fields.Length + 1)
                     return "[-1]";
 
@@ -46,12 +49,12 @@ namespace TeamBalanceArma
             var age = Stopwatch.StartNew();
             lock (SnapshotLock)
             {
-                pendingWrite = pendingWrite.ContinueWith(_ => SaveSnapshot(sample, roster, age), TaskScheduler.Default);
+                pendingWrite = pendingWrite.ContinueWith(_ => SaveSnapshot(sample, roster, ingameIds, age), TaskScheduler.Default);
             }
             return "[1]";
         }
 
-        private static void SaveSnapshot(decimal[] sample, Dictionary<long, string> roster, Stopwatch age)
+        private static void SaveSnapshot(decimal[] sample, Dictionary<long, string> roster, string[] ingameIds, Stopwatch age)
         {
             if (sample != null && age.Elapsed.TotalSeconds >= 75)
                 return;
@@ -73,7 +76,7 @@ namespace TeamBalanceArma
                         {
                             try
                             {
-                                rosterJson = ReadRosterSkills(connection, roster);
+                                rosterJson = ReadRosterSkills(connection, roster, ingameIds);
                             }
                             catch (MySqlException exception)
                             {
@@ -138,7 +141,7 @@ namespace TeamBalanceArma
             return roster;
         }
 
-        private static string ReadRosterSkills(MySqlConnection connection, Dictionary<long, string> roster)
+        private static string ReadRosterSkills(MySqlConnection connection, Dictionary<long, string> roster, string[] ingameIds)
         {
             var skills = new Dictionary<long, double>();
             if (roster.Count > 0)
@@ -167,9 +170,25 @@ namespace TeamBalanceArma
             foreach (var player in roster)
             {
                 double skill = skills.TryGetValue(player.Key, out double value) ? value : Player.CalculateSkill(0, 0);
-                players.Add(new { Name = player.Value, Skill = skill });
+                players.Add(new { Guid = player.Key.ToString(CultureInfo.InvariantCulture), Name = player.Value, Skill = skill });
             }
-            return new JavaScriptSerializer().Serialize(players);
+            int? trackedCount = null;
+            if (ingameIds != null)
+            {
+                try
+                {
+                    using (var command = connection.CreateCommand())
+                    {
+                        command.CommandText = "SELECT COUNT(DISTINCT player_guid) FROM players WHERE side IN ('WEST', 'EAST')";
+                        trackedCount = Convert.ToInt32(command.ExecuteScalar(), CultureInfo.InvariantCulture);
+                    }
+                }
+                catch (MySqlException exception)
+                {
+                    Log.Write("Could not read the AntiStack tracked player count: " + exception.Message, LogLevel.ERROR);
+                }
+            }
+            return new JavaScriptSerializer().Serialize(new { Players = players, IngameIds = ingameIds, TrackedCount = trackedCount });
         }
     }
 }
