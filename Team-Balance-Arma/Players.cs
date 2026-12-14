@@ -11,6 +11,8 @@ namespace TeamBalanceArma
 {
     public static class Players
     {
+        private static long lastPlayerListFlushUnixSeconds;
+        internal static long LastPlayerListFlushUnixSeconds => Interlocked.Read(ref lastPlayerListFlushUnixSeconds);
         public static ConcurrentDictionary<long, Player> ActivePlayers { get; set; }
 
         static Players()
@@ -61,6 +63,8 @@ namespace TeamBalanceArma
                     cmd.CommandType = CommandType.StoredProcedure;
 
                     cmd.ExecuteNonQuery();
+
+                    Interlocked.Exchange(ref lastPlayerListFlushUnixSeconds, DateTimeOffset.UtcNow.ToUnixTimeSeconds());
 
                     Log.Write("Sides of all players were flushed (just to make sure because of Arma...)", LogLevel.DEBUG);
 

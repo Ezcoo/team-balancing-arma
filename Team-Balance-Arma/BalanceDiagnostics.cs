@@ -194,7 +194,13 @@ namespace TeamBalanceArma
                     Log.Write("Could not read the AntiStack tracked player count: " + exception.Message, LogLevel.ERROR);
                 }
             }
-            return new JavaScriptSerializer().Serialize(new { Players = players, IngameIds = ingameIds, TrackedCount = trackedCount });
+            return new JavaScriptSerializer().Serialize(new
+            {
+                Players = players,
+                IngameIds = ingameIds,
+                TrackedCount = trackedCount,
+                LastFlushUnixSeconds = Players.LastPlayerListFlushUnixSeconds
+            });
         }
     }
 }
