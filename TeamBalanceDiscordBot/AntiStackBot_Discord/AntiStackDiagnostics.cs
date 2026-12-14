@@ -4,6 +4,7 @@ using Discord.WebSocket;
 using MySql.Data.MySqlClient;
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Linq;
 using System.Text.RegularExpressions;
 using System.Threading;
@@ -21,6 +22,8 @@ namespace A2WASPDiscordBot_Windows_App
         private const string WarningKey = "antistack_warnings";
         private const string WarningTitle = "ANTISTACK WARNINGS";
         private const ulong WarningRecipientId = 106336240990707712UL;
+        private static readonly TimeZoneInfo FooterTimeZone = TimeZoneInfo.FindSystemTimeZoneById(
+            OperatingSystem.IsWindows() ? "FLE Standard Time" : "Europe/Helsinki");
         private static int running;
 
         private sealed record Team(int Players, decimal RawSkill, decimal EffectiveSkill);
@@ -83,11 +86,11 @@ namespace A2WASPDiscordBot_Windows_App
             {
                 Sample sample = ReadSample();
                 DateTimeOffset now = DateTimeOffset.UtcNow;
-                string updateAge = sample == null ? "" : FormatUpdateAge(sample.SampledAt, now);
+                string updateTime = sample == null ? "" : FormatUpdateTime(sample.SampledAt);
                 await UpdateMessageAsync(channel, botId, balance, PersistKey, Title,
-                    sample == null ? "" : $"{sample.SampledAt:O}|{updateAge}", () => BuildEmbed(sample, updateAge));
+                    sample == null ? "" : $"{sample.SampledAt:O}", () => BuildEmbed(sample, updateTime));
                 await UpdateMessageAsync(channel, botId, roster, RosterKey, RosterTitle,
-                    sample?.Roster == null ? "" : $"{sample.Roster}|{updateAge}", () => BuildRosterEmbed(sample?.Roster, updateAge));
+                    sample?.Roster == null ? "" : $"{sample.Roster}|{updateTime}", () => BuildRosterEmbed(sample?.Roster, updateTime));
                 string[] newWarnings = warnings.Observe(sample?.SampledAt, sample?.Roster, now,
                     sample == null ? null : (sample.West.RawSkill, sample.East.RawSkill));
                 string warningText = warningHistory.Update(newWarnings, now);
@@ -255,13 +258,12 @@ namespace A2WASPDiscordBot_Windows_App
             }
         }
 
-        private static string FormatUpdateAge(DateTimeOffset sampledAt, DateTimeOffset now)
+        private static string FormatUpdateTime(DateTimeOffset sampledAt)
         {
-            long seconds = (long)Math.Max(0, (now - sampledAt).TotalSeconds);
-            return $"Last updated {seconds} {(seconds == 1 ? "second" : "seconds")} ago";
+            return TimeZoneInfo.ConvertTime(sampledAt, FooterTimeZone).ToString("HH:mm:ss", CultureInfo.InvariantCulture);
         }
 
-        private static Embed BuildEmbed(Sample sample, string updateAge)
+        private static Embed BuildEmbed(Sample sample, string updateTime)
         {
             var embed = new EmbedBuilder().WithTitle(Title);
             if (sample == null)
@@ -285,17 +287,17 @@ namespace A2WASPDiscordBot_Windows_App
                     $"Skill-minute weight: **{sample.Weight:0.####}**\n" +
                     $"Headcount modifier: **{sample.HeadcountModifier:0.##}**\n" +
                     $"Recommendation queued: **{(sample.RecommendationQueued ? "Yes" : "No")}**")
-                .WithFooter(updateAge)
+                .WithFooter(updateTime)
                 .Build();
         }
 
-        private static Embed BuildRosterEmbed(string roster, string updateAge)
+        private static Embed BuildRosterEmbed(string roster, string updateTime)
         {
             var embed = new EmbedBuilder().WithTitle(RosterTitle);
             if (roster == null)
                 return embed.WithDescription("Waiting for a fresh player roster.").Build();
 
-            embed.WithFooter(updateAge);
+            embed.WithFooter(updateTime);
             var players = DiagnosticsWarnings.ParseRoster(roster)?.Players;
             if (players == null || players.Length == 0)
                 return embed.WithDescription("No players on either team.").Build();
