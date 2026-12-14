@@ -159,6 +159,31 @@ namespace TeamBalanceArma
             }
         }
 
+        public static string ClearHeadlessSide(long guid)
+        {
+            _ = Task.Run(() =>
+            {
+                try
+                {
+                    using (var connection = new MySqlConnection(GlobalVariables.DbLocationAndDetails))
+                    using (var command = connection.CreateCommand())
+                    {
+                        command.CommandText = @"UPDATE players SET side = NULL
+                            WHERE player_guid = @guid AND side IN ('WEST', 'EAST')";
+                        command.Parameters.AddWithValue("@guid", guid);
+                        connection.Open();
+                        command.ExecuteNonQuery();
+                    }
+                    ActivePlayers.TryRemove(guid, out _);
+                }
+                catch (MySqlException exception)
+                {
+                    Log.Write("Could not clear the active AntiStack side for a headless client: " + exception.Message, LogLevel.ERROR);
+                }
+            });
+            return "[1]";
+        }
+
         public static string StoreSideOfPlayer(List<long> arguments)
         {
             _ = Task.Run(() =>

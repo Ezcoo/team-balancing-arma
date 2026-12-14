@@ -85,6 +85,9 @@ namespace TeamBalanceArma
                         Players.FlushSideInfoOfAllPlayers();
                         output.Append("[1]");
                         break;
+                    case 1006:
+                        output.Append(arguments.Count == 2 ? Players.ClearHeadlessSide(arguments[1]) : "[-1]");
+                        break;
                     case 909:
                     {
                         long mapId = arguments[1];
