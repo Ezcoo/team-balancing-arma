@@ -1,7 +1,9 @@
 using System;
+using System.Collections.Generic;
 using System.Diagnostics;
 using System.Globalization;
 using System.Threading.Tasks;
+using System.Web.Script.Serialization;
 using MySql.Data.MySqlClient;
 
 namespace TeamBalanceArma
@@ -21,9 +23,13 @@ namespace TeamBalanceArma
         public static string QueueSnapshot(string command)
         {
             decimal[] sample = null;
+            Dictionary<long, string> roster = null;
             if (command != "1005")
             {
-                string[] parts = command.Split(',');
+                string[] sections = command.Split(new[] { '|' }, 2);
+                string[] parts = sections[0].Split(',');
+                if (sections.Length == 2)
+                    roster = ParseRoster(sections[1]);
                 if (parts.Length != Fields.Length + 1)
                     return "[-1]";
 
@@ -40,12 +46,12 @@ namespace TeamBalanceArma
             var age = Stopwatch.StartNew();
             lock (SnapshotLock)
             {
-                pendingWrite = pendingWrite.ContinueWith(_ => SaveSnapshot(sample, age), TaskScheduler.Default);
+                pendingWrite = pendingWrite.ContinueWith(_ => SaveSnapshot(sample, roster, age), TaskScheduler.Default);
             }
             return "[1]";
         }
 
-        private static void SaveSnapshot(decimal[] sample, Stopwatch age)
+        private static void SaveSnapshot(decimal[] sample, Dictionary<long, string> roster, Stopwatch age)
         {
             if (sample != null && age.Elapsed.TotalSeconds >= 75)
                 return;
@@ -58,10 +64,22 @@ namespace TeamBalanceArma
                     connection.Open();
                     if (sample == null)
                     {
-                        command.CommandText = "UPDATE antistack_diagnostics SET sampled_at_utc = NULL WHERE id = 1";
+                        command.CommandText = "UPDATE antistack_diagnostics SET sampled_at_utc = NULL, player_roster = NULL WHERE id = 1";
                     }
                     else
                     {
+                        string rosterJson = null;
+                        if (roster != null)
+                        {
+                            try
+                            {
+                                rosterJson = ReadRosterSkills(connection, roster);
+                            }
+                            catch (MySqlException exception)
+                            {
+                                Log.Write("Could not read AntiStack roster skills: " + exception.Message, LogLevel.ERROR);
+                            }
+                        }
                         int seconds = (int)age.Elapsed.TotalSeconds;
                         if (seconds >= 75)
                             return;
@@ -69,21 +87,22 @@ namespace TeamBalanceArma
                         command.CommandText = @"INSERT INTO antistack_diagnostics
                             (id, required_side, west_players, east_players, west_raw_skill, east_raw_skill,
                              west_effective_skill, east_effective_skill, skill_minute_gap, signed_adjustment,
-                             skill_minute_weight, headcount_modifier, recommendation_queued, sampled_at_utc)
+                             skill_minute_weight, headcount_modifier, recommendation_queued, player_roster, sampled_at_utc)
                             VALUES (1, @required_side, @west_players, @east_players, @west_raw_skill, @east_raw_skill,
                              @west_effective_skill, @east_effective_skill, @skill_minute_gap, @signed_adjustment,
-                             @skill_minute_weight, @headcount_modifier, @recommendation_queued,
+                             @skill_minute_weight, @headcount_modifier, @recommendation_queued, @roster,
                              TIMESTAMPADD(SECOND, -@age, UTC_TIMESTAMP()))
                             ON DUPLICATE KEY UPDATE required_side = @required_side, west_players = @west_players,
                              east_players = @east_players, west_raw_skill = @west_raw_skill, east_raw_skill = @east_raw_skill,
                              west_effective_skill = @west_effective_skill, east_effective_skill = @east_effective_skill,
                              skill_minute_gap = @skill_minute_gap, signed_adjustment = @signed_adjustment,
                              skill_minute_weight = @skill_minute_weight, headcount_modifier = @headcount_modifier,
-                             recommendation_queued = @recommendation_queued,
+                             recommendation_queued = @recommendation_queued, player_roster = @roster,
                              sampled_at_utc = TIMESTAMPADD(SECOND, -@age, UTC_TIMESTAMP())";
                         for (int i = 0; i < Fields.Length; i++)
                             command.Parameters.AddWithValue("@" + Fields[i], sample[i]);
                         command.Parameters.AddWithValue("@age", seconds);
+                        command.Parameters.AddWithValue("@roster", (object)rosterJson ?? DBNull.Value);
                     }
                     command.ExecuteNonQuery();
                 }
@@ -92,6 +111,65 @@ namespace TeamBalanceArma
             {
                 Log.Write("Could not publish AntiStack diagnostics: " + exception.Message, LogLevel.ERROR);
             }
+        }
+
+        private static Dictionary<long, string> ParseRoster(string payload)
+        {
+            var roster = new Dictionary<long, string>();
+            foreach (string entry in payload.Split(new[] { ';' }, StringSplitOptions.RemoveEmptyEntries))
+            {
+                int separator = entry.IndexOf(',');
+                if (separator <= 0 ||
+                    !long.TryParse(entry.Substring(0, separator), NumberStyles.None, CultureInfo.InvariantCulture, out long id) ||
+                    id <= 0 || !entry.EndsWith("]", StringComparison.Ordinal) ||
+                    separator + 2 >= entry.Length || entry[separator + 1] != '[')
+                    continue;
+
+                string[] codes = entry.Substring(separator + 2, entry.Length - separator - 3)
+                    .Split(new[] { ',' }, StringSplitOptions.RemoveEmptyEntries);
+                var name = new char[codes.Length];
+                for (int i = 0; i < codes.Length; i++)
+                {
+                    if (ushort.TryParse(codes[i], NumberStyles.Integer, CultureInfo.InvariantCulture, out ushort code))
+                        name[i] = (char)code;
+                }
+                roster[id] = new string(name);
+            }
+            return roster;
+        }
+
+        private static string ReadRosterSkills(MySqlConnection connection, Dictionary<long, string> roster)
+        {
+            var skills = new Dictionary<long, double>();
+            if (roster.Count > 0)
+            {
+                using (var command = connection.CreateCommand())
+                {
+                    var parameters = new List<string>();
+                    foreach (long id in roster.Keys)
+                    {
+                        string parameter = "@uid" + parameters.Count;
+                        parameters.Add(parameter);
+                        command.Parameters.AddWithValue(parameter, id);
+                    }
+                    command.CommandText = @"SELECT player_guid, SUM(score), COUNT(score)
+                        FROM players WHERE score IS NOT NULL AND player_guid IN (" + string.Join(",", parameters) + @")
+                        GROUP BY player_guid";
+                    using (var reader = command.ExecuteReader())
+                    {
+                        while (reader.Read())
+                            skills[reader.GetInt64(0)] = Player.CalculateSkill(reader.GetInt64(1), reader.GetInt64(2));
+                    }
+                }
+            }
+
+            var players = new List<object>();
+            foreach (var player in roster)
+            {
+                double skill = skills.TryGetValue(player.Key, out double value) ? value : Player.CalculateSkill(0, 0);
+                players.Add(new { Name = player.Value, Skill = skill });
+            }
+            return new JavaScriptSerializer().Serialize(players);
         }
     }
 }

@@ -8,4 +8,4 @@ Run `Team-Balance-Arma/antistack_diagnostics.sql` on the AntiStack database and 
 
 Set `antiStackDiagnosticsChannel` to the numeric ID of a dedicated Discord text channel. Give the bot View Channel, Read Message History, Send Messages, and Embed Links there. Leave the variable unset to disable the embed.
 
-The bot updates a single diagnostics embed in place. At startup it reuses its saved message or finds it in channel history, and removes only its own duplicate diagnostics embeds. A sample older than 75 seconds is treated as unavailable.
+The bot updates two messages in place in the diagnostics channel. The second shows current in-game player names matched to their skill by Steam GUID. Apply `Team-Balance-Arma/antistack_diagnostics_roster.sql` once after creating the diagnostics table. At startup it reuses its saved message or finds it in channel history, and removes only its own duplicate diagnostics embeds. A sample older than 75 seconds is treated as unavailable.

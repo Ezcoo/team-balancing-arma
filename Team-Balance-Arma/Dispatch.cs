@@ -23,7 +23,8 @@ namespace TeamBalanceArma
             // There are nested try-catch blocks for more accurate error messages (could also throw them but this way we probably get more info about the bug)
             try
             {
-                Log.Write("Database extension was called with arguments (starting from status code): " + args, LogLevel.VERBOSE);
+                Log.Write("Database extension was called with arguments (starting from status code): "
+                    + (args.StartsWith("1005,", StringComparison.Ordinal) ? "1005" : args), LogLevel.VERBOSE);
 
                 // We use numeral procedure codes since it's a lot easier to handle (just numbers in input then) and we don't need that many different codes
                 if (args == "1005" || args.StartsWith("1005,", StringComparison.Ordinal))

@@ -4,6 +4,8 @@ using Discord.WebSocket;
 using MySql.Data.MySqlClient;
 using System;
 using System.Linq;
+using System.Text.Json;
+using System.Text.RegularExpressions;
 using System.Threading;
 using System.Threading.Tasks;
 
@@ -14,11 +16,20 @@ namespace A2WASPDiscordBot_Windows_App
         private const string ChannelSetting = "antiStackDiagnosticsChannel";
         private const string PersistKey = "antistack_diagnostics";
         private const string Title = "ANTISTACK DIAGNOSTICS";
+        private const string RosterKey = "antistack_player_skills";
+        private const string RosterTitle = "ANTISTACK PLAYER SKILLS";
         private static int running;
 
         private sealed record Team(int Players, decimal RawSkill, decimal EffectiveSkill);
         private sealed record Sample(int Side, Team West, Team East, decimal Gap, decimal Adjustment,
-            decimal Weight, decimal HeadcountModifier, bool RecommendationQueued, DateTimeOffset SampledAt);
+            decimal Weight, decimal HeadcountModifier, bool RecommendationQueued, DateTimeOffset SampledAt, string Roster);
+        private sealed record PlayerSkill(string Name, decimal Skill);
+
+        private sealed class DiagnosticMessage
+        {
+            public IUserMessage Message { get; set; }
+            public string LastContent { get; set; }
+        }
 
         public static void Start(DiscordSocketClient client)
         {
@@ -58,57 +69,62 @@ namespace A2WASPDiscordBot_Windows_App
 
         private static async Task RunAsync(SocketTextChannel channel, ulong botId)
         {
-            IUserMessage message = null;
-            Sample previous = null;
-            bool rendered = false;
+            var balance = new DiagnosticMessage();
+            var roster = new DiagnosticMessage();
             while (true)
             {
-                try
-                {
-                    Sample sample = ReadSample();
-                    if (message == null)
-                    {
-                        var embed = BuildEmbed(sample);
-                        message = await FindMessageAsync(channel, botId);
-                        if (message == null)
-                        {
-                            message = await channel.SendMessageAsync(embed: embed);
-                            PersistedMessageLookup.Save(PersistKey, channel.Id, message.Id);
-                            previous = sample;
-                            rendered = true;
-                        }
-                    }
-
-                    if (!rendered || sample != previous)
-                    {
-                        await message.ModifyAsync(change => change.Embed = BuildEmbed(sample));
-                        previous = sample;
-                        rendered = true;
-                    }
-                }
-                catch (HttpException exception) when (exception.DiscordCode == DiscordErrorCode.UnknownMessage)
-                {
-                    message = null;
-                    rendered = false;
-                }
-                catch (Exception exception)
-                {
-                    Log.Write("Could not update AntiStack diagnostics: " + exception.Message, LogLevel.ERROR);
-                }
+                Sample sample = ReadSample();
+                await UpdateMessageAsync(channel, botId, balance, PersistKey, Title,
+                    sample?.SampledAt.ToString("O") ?? "", () => BuildEmbed(sample));
+                await UpdateMessageAsync(channel, botId, roster, RosterKey, RosterTitle,
+                    sample?.Roster ?? "", () => BuildRosterEmbed(sample?.Roster));
                 await Task.Delay(TimeSpan.FromSeconds(5));
             }
         }
 
-        private static async Task<IUserMessage> FindMessageAsync(SocketTextChannel channel, ulong botId)
+        private static async Task UpdateMessageAsync(SocketTextChannel channel, ulong botId, DiagnosticMessage post,
+            string key, string title, string content, Func<Embed> render)
+        {
+            try
+            {
+                if (post.Message == null)
+                {
+                    post.Message = await FindMessageAsync(channel, botId, key, title);
+                    if (post.Message == null)
+                    {
+                        post.Message = await channel.SendMessageAsync(embed: render(), allowedMentions: AllowedMentions.None);
+                        PersistedMessageLookup.Save(key, channel.Id, post.Message.Id);
+                        post.LastContent = content;
+                    }
+                }
+
+                if (post.LastContent != content)
+                {
+                    await post.Message.ModifyAsync(change => change.Embed = render());
+                    post.LastContent = content;
+                }
+            }
+            catch (HttpException exception) when (exception.DiscordCode == DiscordErrorCode.UnknownMessage)
+            {
+                post.Message = null;
+                post.LastContent = null;
+            }
+            catch (Exception exception)
+            {
+                Log.Write($"Could not update {title}: {exception.Message}", LogLevel.ERROR);
+            }
+        }
+
+        private static async Task<IUserMessage> FindMessageAsync(SocketTextChannel channel, ulong botId, string key, string title)
         {
             var permissions = channel.Guild.CurrentUser.GetPermissions(channel);
             if (!permissions.ViewChannel || !permissions.ReadMessageHistory)
                 throw new InvalidOperationException("The diagnostics channel needs View Channel and Read Message History to reuse the existing message.");
 
             bool IsDiagnostics(IMessage candidate) =>
-                candidate is IUserMessage && candidate.Author.Id == botId && candidate.Embeds.Any(embed => embed.Title == Title);
+                candidate is IUserMessage && candidate.Author.Id == botId && candidate.Embeds.Any(embed => embed.Title == title);
 
-            var saved = await PersistedMessageLookup.TryGetAsync(PersistKey, channel);
+            var saved = await PersistedMessageLookup.TryGetAsync(key, channel);
             IUserMessage retained = IsDiagnostics(saved) ? saved : null;
 
             // Read the channel before posting. The saved ID is a fast recovery path even if history is incomplete.
@@ -138,7 +154,7 @@ namespace A2WASPDiscordBot_Windows_App
             }
 
             if (retained != null)
-                PersistedMessageLookup.Save(PersistKey, channel.Id, retained.Id);
+                PersistedMessageLookup.Save(key, channel.Id, retained.Id);
             return retained;
         }
 
@@ -150,7 +166,7 @@ namespace A2WASPDiscordBot_Windows_App
                 using var command = connection.CreateCommand();
                 command.CommandText = @"SELECT required_side, west_players, east_players, west_raw_skill, east_raw_skill,
                     west_effective_skill, east_effective_skill, skill_minute_gap, signed_adjustment,
-                    skill_minute_weight, headcount_modifier, recommendation_queued, sampled_at_utc
+                    skill_minute_weight, headcount_modifier, recommendation_queued, sampled_at_utc, player_roster
                     FROM antistack_diagnostics WHERE id = 1
                     AND sampled_at_utc >= UTC_TIMESTAMP() - INTERVAL 75 SECOND";
                 connection.Open();
@@ -162,7 +178,8 @@ namespace A2WASPDiscordBot_Windows_App
                     new Team(reader.GetInt32(1), reader.GetDecimal(3), reader.GetDecimal(5)),
                     new Team(reader.GetInt32(2), reader.GetDecimal(4), reader.GetDecimal(6)),
                     reader.GetDecimal(7), reader.GetDecimal(8), reader.GetDecimal(9), reader.GetDecimal(10),
-                    reader.GetInt32(11) == 1, new DateTimeOffset(DateTime.SpecifyKind(reader.GetDateTime(12), DateTimeKind.Utc)));
+                    reader.GetInt32(11) == 1, new DateTimeOffset(DateTime.SpecifyKind(reader.GetDateTime(12), DateTimeKind.Utc)),
+                    reader.IsDBNull(13) ? null : reader.GetString(13));
             }
             catch (MySqlException exception)
             {
@@ -196,6 +213,35 @@ namespace A2WASPDiscordBot_Windows_App
                 .WithFooter("AntiStack server snapshot")
                 .WithTimestamp(sample.SampledAt)
                 .Build();
+        }
+
+        private static Embed BuildRosterEmbed(string roster)
+        {
+            var embed = new EmbedBuilder().WithTitle(RosterTitle);
+            if (roster == null)
+                return embed.WithDescription("Waiting for a fresh player roster.").Build();
+
+            var players = JsonSerializer.Deserialize<PlayerSkill[]>(roster);
+            if (players == null || players.Length == 0)
+                return embed.WithDescription("No players on either team.").Build();
+
+            var lines = players.OrderBy(player => player.Name, StringComparer.OrdinalIgnoreCase)
+                .ThenByDescending(player => player.Skill)
+                .Select(player => $"{FormatPlayerName(player.Name)} — **{player.Skill:0.#}**");
+            return embed.WithDescription(string.Join("\n", lines)).Build();
+        }
+
+        private static string FormatPlayerName(string name)
+        {
+            string singleLine = Regex.Replace(name ?? "", @"[\p{Cc}\p{Cf}\s]+", " ").Trim();
+            if (singleLine.Length == 0)
+                return "Unknown player";
+
+            string escaped = Regex.Replace(singleLine, @"[\\`*_~|<>\[\]()]", @"\$0");
+            if (escaped.Length <= 44)
+                return escaped;
+            int length = char.IsHighSurrogate(escaped[42]) ? 42 : 43;
+            return escaped.Substring(0, length).TrimEnd('\\') + "…";
         }
 
         private static string FormatTeamAmount(decimal amount, string zeroLabel)

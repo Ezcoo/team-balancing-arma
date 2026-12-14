@@ -14,9 +14,9 @@ namespace TeamBalanceArma
         public List<long> ScoresList { get; set; }
         public Side Side { get; set; }
         private readonly long _maxNumberOfScores;
-        private readonly long _ticksThresholdForCountingSkill;
-        private readonly long _defaultNumberOfTicks;
-        private readonly int _defaultScore;
+        private const long TicksThresholdForCountingSkill = 40;
+        private const long DefaultNumberOfTicks = 10;
+        private const int DefaultScore = 120;
 
         public Player(long id)
         {
@@ -24,9 +24,6 @@ namespace TeamBalanceArma
             this.Id = id;
             this.ScoresList = new List<long>();
             this._maxNumberOfScores = 500;
-            this._ticksThresholdForCountingSkill = 40;
-            this._defaultNumberOfTicks = 10;
-            this._defaultScore = 120;
             this.Side = Side.NONE;
             ExistsInDatabase(this.Id);
         }
@@ -118,7 +115,7 @@ namespace TeamBalanceArma
                     cmd.Parameters.AddWithValue("@guid", guid);
                     cmd.Parameters["@guid"].Direction = ParameterDirection.Input;
 
-                    cmd.Parameters.AddWithValue("@currentScore", this._defaultScore);
+                    cmd.Parameters.AddWithValue("@currentScore", DefaultScore);
                     cmd.Parameters["@currentScore"].Direction = ParameterDirection.Input;
 
                     cmd.ExecuteNonQuery();
@@ -140,7 +137,7 @@ namespace TeamBalanceArma
                 {
                     // This is a temporary fix to sync Discord bot and ingame values
                     Log.Write(this.Id + " is new player, returning default value.", LogLevel.VERBOSE);
-                    return this._defaultScore + "," + this._defaultNumberOfTicks;
+                    return DefaultScore + "," + DefaultNumberOfTicks;
                 }
                 // Note: we need to add the square brackets in the calling code because of the status code being added
                 Log.Write(this.Id + " is an old/existing player, total score: " + GetTotalScore() + ", ticks: " + GetTotalTicks(), LogLevel.VERBOSE);
@@ -151,7 +148,7 @@ namespace TeamBalanceArma
                 Log.Write(error.Message, LogLevel.ERROR);
             }
 
-            return this._defaultScore + "," + this._defaultNumberOfTicks;
+            return DefaultScore + "," + DefaultNumberOfTicks;
         }
 
         public void AddScore(long scoreDiff)
@@ -230,14 +227,15 @@ namespace TeamBalanceArma
 
         public double GetSkillAsDouble()
         {
-            if (IsNewPlayer())
-            {
-                return Math.Round((double)this._defaultScore / this._defaultNumberOfTicks, 1);
-            }
-            else
-            {
-                return Math.Round(((double)GetTotalScore() / GetTotalTicks()), 1);
-            };
+            long ticks = GetTotalTicks();
+            return CalculateSkill(ticks < TicksThresholdForCountingSkill ? 0 : GetTotalScore(), ticks);
+        }
+
+        internal static double CalculateSkill(long score, long ticks)
+        {
+            return ticks < TicksThresholdForCountingSkill
+                ? (double)DefaultScore / DefaultNumberOfTicks
+                : Math.Round((double)score / ticks, 1);
         }
 
         public long GetTotalScore()
@@ -381,7 +379,7 @@ namespace TeamBalanceArma
 
         public bool IsNewPlayer()
         {
-            if (GetTotalTicks() < this._ticksThresholdForCountingSkill)
+            if (GetTotalTicks() < TicksThresholdForCountingSkill)
             {
                 return true;
             }
