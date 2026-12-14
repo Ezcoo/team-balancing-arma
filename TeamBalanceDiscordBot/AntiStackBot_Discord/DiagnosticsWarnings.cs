@@ -129,10 +129,11 @@ namespace A2WASPDiscordBot_Windows_App
         private void CheckSkillTotal(PlayerSkill[] players, int side, decimal rawTotal, DateTimeOffset sampledAt, List<string> warnings)
         {
             var team = players.Where(player => player.Side == side).DistinctBy(player => player.Guid).ToArray();
-            // The game rounds the raw side total to one decimal before publishing it.
+            // Allow up to one point of difference for whole-number snapshots.
+            decimal roundingTolerance = rawTotal == decimal.Truncate(rawTotal) ? 1m : 0m;
             decimal listedTotal = Math.Round(team.Sum(player => player.Skill), 1);
             rawTotal = Math.Round(rawTotal, 1);
-            if (listedTotal == rawTotal)
+            if (Math.Abs(listedTotal - rawTotal) <= roundingTolerance)
             {
                 skillMismatches.Remove(side);
                 return;
