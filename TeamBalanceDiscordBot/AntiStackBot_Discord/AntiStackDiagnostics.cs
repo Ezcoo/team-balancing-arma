@@ -368,7 +368,7 @@ namespace A2WASPDiscordBot_Windows_App
                 return $"**{zeroLabel}**";
 
             var (teamSide, teamName) = amount > 0 ? (Side.WEST, "") : (Side.EAST, "");
-            return $"{PlayerList.GetSideEmote(teamSide)} **+{Math.Abs(amount):0.#}**";
+            return $"{PlayerList.GetSideEmote(teamSide)} **+{Math.Abs(amount):0.}**";
         }
 
         private static string FormatTeam(Team team) =>
