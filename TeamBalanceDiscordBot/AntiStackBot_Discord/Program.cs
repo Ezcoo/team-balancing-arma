@@ -275,13 +275,13 @@ namespace A2WASPDiscordBot_Windows_App
                     switch (requiredSide.Value)
                     {
                         case 0:
-                            message = "\nNew joiners can choose either side.";
+                            message = "\n" + PlayerList.GetSideEmote(Side.WEST) + "Join either side." + PlayerList.GetSideEmote(Side.EAST);
                             break;
                         case 1:
-                            message = "\nNew joiners should pick " + PlayerList.GetSideEmote(Side.WEST) + " **BLUFOR**.";
+                            message = "\nJoin " + PlayerList.GetSideEmote(Side.WEST) + " **BLUFOR**.";
                             break;
                         case 2:
-                            message = "\nNew joiners should pick " + PlayerList.GetSideEmote(Side.EAST) + " **OPFOR**.";
+                            message = "\nJoin" + PlayerList.GetSideEmote(Side.EAST) + " **OPFOR**.";
                             break;
                     }
                 }

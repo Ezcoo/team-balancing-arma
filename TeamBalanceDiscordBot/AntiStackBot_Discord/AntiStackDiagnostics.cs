@@ -227,7 +227,7 @@ namespace A2WASPDiscordBot_Windows_App
                     $"Headcount modifier: **{sample.HeadcountModifier:0.##}**\n" +
                     $"Recommendation queued: **{(sample.RecommendationQueued ? "Yes" : "No")}**")
                 .WithFooter("AntiStack server snapshot")
-                .WithTimestamp(sample.SampledAt)
+                .WithCurrentTimeStamp()
                 .Build();
         }
 
