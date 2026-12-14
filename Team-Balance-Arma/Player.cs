@@ -233,9 +233,10 @@ namespace TeamBalanceArma
 
         internal static double CalculateSkill(long score, long ticks)
         {
-            return ticks < TicksThresholdForCountingSkill
+            double rawSkill = ticks < TicksThresholdForCountingSkill
                 ? (double)DefaultScore / DefaultNumberOfTicks
-                : Math.Round((double)score / ticks, 1);
+                : (double)score / ticks;
+            return Math.Round(rawSkill, MidpointRounding.AwayFromZero);
         }
 
         public long GetTotalScore()

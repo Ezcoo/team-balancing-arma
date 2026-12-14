@@ -337,7 +337,7 @@ namespace A2WASPDiscordBot_Windows_App
 
             string FormatSection(string heading, IEnumerable<DiagnosticsWarnings.PlayerSkill> team)
             {
-                string lines = string.Join("\n", team.Select(player => $"{FormatPlayerName(player.Name)} — **{player.Skill:0.#}**"));
+                string lines = string.Join("\n", team.Select(player => $"{FormatPlayerName(player.Name)} — **{player.Skill:0}**"));
                 return $"{heading}\n{(lines.Length > 0 ? lines : "No players.")}";
             }
 
