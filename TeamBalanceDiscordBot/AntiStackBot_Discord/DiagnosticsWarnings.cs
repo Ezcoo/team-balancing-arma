@@ -9,7 +9,7 @@ namespace A2WASPDiscordBot_Windows_App
     {
         private const decimal SkillJump = 5m;
         // The mission can take two minutes to reconcile the active database roster.
-        private static readonly TimeSpan MismatchGrace = TimeSpan.FromSeconds(150);
+        private static readonly TimeSpan MismatchGrace = TimeSpan.FromSeconds(20);
         private static readonly TimeSpan MaxSampleGap = TimeSpan.FromSeconds(20);
 
         internal sealed record PlayerSkill(string Guid, string Name, decimal Skill);
@@ -101,7 +101,7 @@ namespace A2WASPDiscordBot_Windows_App
             }
             if (!mismatchReported && sampledAt.Value - mismatchSince >= MismatchGrace)
             {
-                warnings.Add($"Player-count mismatch for at least 150 seconds with a stable roster: {ids.Length} in game, {tracked} tracked by AntiStack.");
+                warnings.Add($"Player-count mismatch for at least {MismatchGrace.TotalSeconds:0} seconds with a stable roster: {ids.Length} in game, {tracked} tracked by AntiStack.");
                 mismatchReported = true;
             }
             return warnings.ToArray();
