@@ -70,7 +70,13 @@ namespace A2WASPDiscordBot_Windows_App
                 if (previousSkills.TryGetValue(player.Guid, out decimal oldSkill) &&
                     Math.Abs(player.Skill - oldSkill) >= SkillJump)
                 {
-                    warnings.Add($"{AntiStackDiagnostics.FormatPlayerName(player.Name)}: skill changed from {oldSkill:0.#} to {player.Skill:0.#} ({player.Skill - oldSkill:+0.#;-0.#;0}).");
+                    string team = player.Side switch
+                    {
+                        1 => $" ({PlayerList.GetSideEmote(Side.WEST)} BLUFOR)",
+                        2 => $" ({PlayerList.GetSideEmote(Side.EAST)} OPFOR)",
+                        _ => ""
+                    };
+                    warnings.Add($"**{AntiStackDiagnostics.FormatPlayerName(player.Name)}**{team}: skill changed from **{oldSkill:0.#}** to **{player.Skill:0.#}** (**{player.Skill - oldSkill:+0.#;-0.#;0}**).");
                 }
                 previousSkills[player.Guid] = player.Skill;
             }

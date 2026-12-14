@@ -18,6 +18,8 @@ namespace A2WASPDiscordBot_Windows_App
         private const string Title = "ANTISTACK DIAGNOSTICS";
         private const string RosterKey = "antistack_player_skills";
         private const string RosterTitle = "ANTISTACK PLAYER SKILLS";
+        private const string WarningKey = "antistack_warnings";
+        private const string WarningTitle = "ANTISTACK WARNINGS";
         private static int running;
 
         private sealed record Team(int Players, decimal RawSkill, decimal EffectiveSkill);
@@ -70,7 +72,9 @@ namespace A2WASPDiscordBot_Windows_App
         {
             var balance = new DiagnosticMessage();
             var roster = new DiagnosticMessage();
+            var warningPost = new DiagnosticMessage();
             var warnings = new DiagnosticsWarnings();
+            var warningHistory = new DiagnosticsWarningHistory(channel.Id);
             DateTimeOffset nextCleanup = DateTimeOffset.UtcNow;
             while (true)
             {
@@ -79,40 +83,16 @@ namespace A2WASPDiscordBot_Windows_App
                     sample?.SampledAt.ToString("O") ?? "", () => BuildEmbed(sample));
                 await UpdateMessageAsync(channel, botId, roster, RosterKey, RosterTitle,
                     sample?.Roster ?? "", () => BuildRosterEmbed(sample?.Roster));
-                await PublishWarningsAsync(channel, warnings.Observe(sample?.SampledAt, sample?.Roster, DateTimeOffset.UtcNow));
+                DateTimeOffset now = DateTimeOffset.UtcNow;
+                string warningText = warningHistory.Update(warnings.Observe(sample?.SampledAt, sample?.Roster, now), now);
+                await UpdateMessageAsync(channel, botId, warningPost, WarningKey, WarningTitle, warningText,
+                    () => new EmbedBuilder().WithTitle(WarningTitle).WithDescription(warningText).WithColor(Color.Orange).Build());
                 if (DateTimeOffset.UtcNow >= nextCleanup)
                 {
                     await NotificationMessageCleanup.SweepAsync();
                     nextCleanup = DateTimeOffset.UtcNow.AddSeconds(30);
                 }
                 await Task.Delay(TimeSpan.FromSeconds(5));
-            }
-        }
-
-        private static async Task PublishWarningsAsync(SocketTextChannel channel, string[] lines)
-        {
-            if (lines.Length == 0)
-                return;
-
-            foreach (string line in lines)
-                Log.Write("AntiStack diagnostics warning: " + line, LogLevel.WARNING);
-
-            // The mission roster can fill more than one embed when many ratings change together.
-            foreach (var group in lines.Chunk(35))
-            {
-                try
-                {
-                    var message = await channel.SendMessageAsync(
-                        embed: new EmbedBuilder().WithTitle("ANTISTACK WARNING")
-                            .WithDescription(string.Join("\n", group)).WithColor(Color.Orange)
-                            .WithCurrentTimestamp().Build(),
-                        allowedMentions: AllowedMentions.None);
-                    NotificationMessageCleanup.TrackForDeletion(channel.Id, message.Id, TimeSpan.FromHours(48));
-                }
-                catch (Exception exception)
-                {
-                    Log.Write("Could not send AntiStack warning: " + exception.Message, LogLevel.ERROR);
-                }
             }
         }
 
