@@ -5,7 +5,9 @@ using MySql.Data.MySqlClient;
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using System.IO;
 using System.Linq;
+using System.Text;
 using System.Text.RegularExpressions;
 using System.Threading;
 using System.Threading.Tasks;
@@ -102,7 +104,7 @@ namespace A2WASPDiscordBot_Windows_App
                 if (pendingDirectWarnings.Count > 0 && warningPost.Message != null && warningPost.LastContent == warningText)
                 {
                     string messageUrl = $"https://discord.com/channels/{channel.Guild.Id}/{channel.Id}/{warningPost.Message.Id}";
-                    await SendWarningDmAsync(client, pendingDirectWarnings.Select(warning => warning.Text).ToArray(), messageUrl);
+                    await SendWarningDmAsync(client, pendingDirectWarnings.Select(warning => warning.Text).ToArray(), messageUrl, sample?.Roster);
                     pendingDirectWarnings.Clear();
                 }
                 if (DateTimeOffset.UtcNow >= nextCleanup)
@@ -114,7 +116,8 @@ namespace A2WASPDiscordBot_Windows_App
             }
         }
 
-        private static async Task SendWarningDmAsync(DiscordSocketClient client, IReadOnlyList<string> warnings, string messageUrl)
+        private static async Task SendWarningDmAsync(DiscordSocketClient client, IReadOnlyList<string> warnings,
+            string messageUrl, string roster)
         {
             try
             {
@@ -125,8 +128,21 @@ namespace A2WASPDiscordBot_Windows_App
                     return;
                 }
 
-                var dm = await user.CreateDMChannelAsync();
-                await dm.SendMessageAsync(embed: BuildWarningDm(warnings, messageUrl), allowedMentions: AllowedMentions.None);
+                IMessageChannel dm = await user.CreateDMChannelAsync();
+                var warningEmbed = BuildWarningDm(warnings, messageUrl);
+                var rosterEmbed = new EmbedBuilder().WithTitle(RosterTitle);
+                string rosterDescription = FormatRosterDescription(roster);
+                if (rosterDescription.Length <= EmbedBuilder.MaxDescriptionLength
+                    && warningEmbed.Length + rosterEmbed.Length + rosterDescription.Length <= EmbedBuilder.MaxEmbedLength)
+                {
+                    rosterEmbed.WithDescription(rosterDescription);
+                    await dm.SendMessageAsync(embeds: new[] { warningEmbed, rosterEmbed.Build() }, allowedMentions: AllowedMentions.None);
+                }
+                else
+                {
+                    using var attachment = new MemoryStream(Encoding.UTF8.GetBytes($"# {RosterTitle}\n\n{rosterDescription}"));
+                    await dm.SendFileAsync(attachment, "antistack-player-roster.md", embed: warningEmbed, allowedMentions: AllowedMentions.None);
+                }
             }
             catch (Exception exception)
             {
@@ -136,7 +152,7 @@ namespace A2WASPDiscordBot_Windows_App
 
         private static Embed BuildWarningDm(IReadOnlyList<string> warnings, string messageUrl)
         {
-            var description = new System.Text.StringBuilder($"[Open the diagnostics warnings message]({messageUrl})\n\n");
+            var description = new StringBuilder($"[Open the diagnostics warnings message]({messageUrl})\n\n");
             int included = 0;
             foreach (string warning in warnings)
             {
@@ -293,14 +309,28 @@ namespace A2WASPDiscordBot_Windows_App
 
         private static Embed BuildRosterEmbed(string roster, string updateTime)
         {
-            var embed = new EmbedBuilder().WithTitle(RosterTitle);
-            if (roster == null)
-                return embed.WithDescription("Waiting for a fresh player roster.").Build();
+            var embed = new EmbedBuilder().WithTitle(RosterTitle).WithDescription(FormatRosterDescription(roster));
+            if (roster != null)
+                embed.WithFooter(updateTime);
+            return embed.Build();
+        }
 
-            embed.WithFooter(updateTime);
-            var players = DiagnosticsWarnings.ParseRoster(roster)?.Players;
+        private static string FormatRosterDescription(string roster)
+        {
+            if (roster == null)
+                return "Waiting for a fresh player roster.";
+
+            DiagnosticsWarnings.PlayerSkill[] players;
+            try
+            {
+                players = DiagnosticsWarnings.ParseRoster(roster)?.Players;
+            }
+            catch (System.Text.Json.JsonException)
+            {
+                return "Player roster unavailable.";
+            }
             if (players == null || players.Length == 0)
-                return embed.WithDescription("No players on either team.").Build();
+                return "No players on either team.";
 
             var ordered = players.OrderBy(player => player.Name, StringComparer.OrdinalIgnoreCase)
                 .ThenByDescending(player => player.Skill).ToArray();
@@ -316,7 +346,7 @@ namespace A2WASPDiscordBot_Windows_App
             var unknown = ordered.Where(player => player.Side != 1 && player.Side != 2).ToArray();
             if (unknown.Length > 0)
                 description += "\n\n" + FormatSection("**Team unavailable**", unknown);
-            return embed.WithDescription(description).Build();
+            return description;
         }
 
         internal static string FormatPlayerName(string name)
