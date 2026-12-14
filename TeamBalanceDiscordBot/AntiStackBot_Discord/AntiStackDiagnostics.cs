@@ -297,8 +297,8 @@ namespace A2WASPDiscordBot_Windows_App
                 .AddField(PlayerList.GetSideEmote(Side.EAST) + " OPFOR", FormatTeam(sample.East), inline: true)
                 .AddField("\nBalance calculation\n",
                     $"Effective skill correction: {FormatTeamAmountDecimal(sample.Adjustment, "None")} skill\n" +
-                    $"Cumulative gap: {FormatTeamAmount(sample.Gap, "0")} skill-minutes\n" +
-                    $"Rate of change: {FormatTeamAmount(sample.West.RawSkill - sample.East.RawSkill, "0")} skill-minutes / min\n\n")
+                    $"Cumulative gap: {FormatTeamAmount(sample.Gap, "0")} skill-minutes overhead\n" +
+                    $"Rate of change: {FormatGapRate(sample.Gap, sample.West.RawSkill - sample.East.RawSkill)} skill-minutes / min\n\n")
                 .AddField("\nConfiguration parameters\n",
                     $"Skill-minute weight: **{sample.Weight*100:0.##} %**\n" +
                     $"Headcount modifier: **{sample.HeadcountModifier*100:0.} %**\n" +
@@ -362,6 +362,16 @@ namespace A2WASPDiscordBot_Windows_App
             return escaped.Substring(0, length).TrimEnd('\\') + "…";
         }
 
+        private static string FormatGapRate(decimal gap, decimal westMinusEastRate)
+        {
+            if (gap == 0)
+                return FormatTeamAmount(westMinusEastRate, "0");
+
+            Side leader = gap > 0 ? Side.WEST : Side.EAST;
+            decimal leaderRate = leader == Side.WEST ? westMinusEastRate : -westMinusEastRate;
+            return $"{PlayerList.GetSideEmote(leader)} **{leaderRate:+0;-0;0}**";
+        }
+
         private static string FormatTeamAmount(decimal amount, string zeroLabel, string numberFormat = "0.")
         {
             if (amount == 0)
@@ -377,7 +387,7 @@ namespace A2WASPDiscordBot_Windows_App
                 return $"**{zeroLabel}**";
 
             var (teamSide, teamName) = amount > 0 ? (Side.WEST, "") : (Side.EAST, "");
-            return $"{PlayerList.GetSideEmote(teamSide)} **+{Math.Abs(amount):0.#}**";
+            return $"{PlayerList.GetSideEmote(teamSide)} ** {Math.Abs(amount):0.#}**";
         }
 
         private static string FormatTeamAmountPercentage(decimal amount, string zeroLabel)
