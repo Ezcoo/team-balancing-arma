@@ -79,11 +79,12 @@ namespace A2WASPDiscordBot_Windows_App
             while (true)
             {
                 Sample sample = ReadSample();
-                await UpdateMessageAsync(channel, botId, balance, PersistKey, Title,
-                    sample?.SampledAt.ToString("O") ?? "", () => BuildEmbed(sample));
-                await UpdateMessageAsync(channel, botId, roster, RosterKey, RosterTitle,
-                    sample?.Roster ?? "", () => BuildRosterEmbed(sample?.Roster));
                 DateTimeOffset now = DateTimeOffset.UtcNow;
+                string updateAge = sample == null ? "" : FormatUpdateAge(sample.SampledAt, now);
+                await UpdateMessageAsync(channel, botId, balance, PersistKey, Title,
+                    sample == null ? "" : $"{sample.SampledAt:O}|{updateAge}", () => BuildEmbed(sample, updateAge));
+                await UpdateMessageAsync(channel, botId, roster, RosterKey, RosterTitle,
+                    sample?.Roster == null ? "" : $"{sample.Roster}|{updateAge}", () => BuildRosterEmbed(sample?.Roster, updateAge));
                 string warningText = warningHistory.Update(warnings.Observe(sample?.SampledAt, sample?.Roster, now), now);
                 await UpdateMessageAsync(channel, botId, warningPost, WarningKey, WarningTitle, warningText,
                     () => new EmbedBuilder().WithTitle(WarningTitle).WithDescription(warningText).WithColor(Color.Orange).Build());
@@ -202,7 +203,13 @@ namespace A2WASPDiscordBot_Windows_App
             }
         }
 
-        private static Embed BuildEmbed(Sample sample)
+        private static string FormatUpdateAge(DateTimeOffset sampledAt, DateTimeOffset now)
+        {
+            long seconds = (long)Math.Max(0, (now - sampledAt).TotalSeconds);
+            return $"Last updated {seconds} {(seconds == 1 ? "second" : "seconds")} ago";
+        }
+
+        private static Embed BuildEmbed(Sample sample, string updateAge)
         {
             var embed = new EmbedBuilder().WithTitle(Title);
             if (sample == null)
@@ -226,17 +233,17 @@ namespace A2WASPDiscordBot_Windows_App
                     $"Skill-minute weight: **{sample.Weight:0.####}**\n" +
                     $"Headcount modifier: **{sample.HeadcountModifier:0.##}**\n" +
                     $"Recommendation queued: **{(sample.RecommendationQueued ? "Yes" : "No")}**")
-                .WithFooter("AntiStack server snapshot")
-                .WithCurrentTimeStamp()
+                .WithFooter(updateAge)
                 .Build();
         }
 
-        private static Embed BuildRosterEmbed(string roster)
+        private static Embed BuildRosterEmbed(string roster, string updateAge)
         {
             var embed = new EmbedBuilder().WithTitle(RosterTitle);
             if (roster == null)
                 return embed.WithDescription("Waiting for a fresh player roster.").Build();
 
+            embed.WithFooter(updateAge);
             var players = DiagnosticsWarnings.ParseRoster(roster)?.Players;
             if (players == null || players.Length == 0)
                 return embed.WithDescription("No players on either team.").Build();
