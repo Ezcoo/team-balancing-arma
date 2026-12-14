@@ -95,7 +95,7 @@ namespace A2WASPDiscordBot_Windows_App
         {
             if (IsNewPlayer())
             {
-                return Math.Round((double)this.defaultScore / this.defaultNumberOfTicks, 1);
+                return Math.Round((double)this.defaultScore / this.defaultNumberOfTicks, MidpointRounding.AwayFromZero);
             }
             else
             {
@@ -104,11 +104,11 @@ namespace A2WASPDiscordBot_Windows_App
                 // ...so if the cached ticks number has changed from default value, we can use the cached value
                 if (this.currentTicksCached != this.defaultNumberOfTicks)
                 {
-                    return Math.Round(((double)GetTotalScore() / this.currentTicksCached), 1);
+                    return Math.Round((double)GetTotalScore() / this.currentTicksCached, MidpointRounding.AwayFromZero);
                 }
                 else
                 {
-                    return Math.Round(((double)GetTotalScore() / GetTotalTicks()), 1);
+                    return Math.Round((double)GetTotalScore() / GetTotalTicks(), MidpointRounding.AwayFromZero);
                 }
             }
         }
