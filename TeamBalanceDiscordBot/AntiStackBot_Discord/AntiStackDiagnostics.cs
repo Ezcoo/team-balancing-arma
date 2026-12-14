@@ -222,7 +222,7 @@ namespace A2WASPDiscordBot_Windows_App
                     $"Skill-minute cumulative gap: {FormatTeamAmount(sample.Gap, "Tied")}\n" +
                     $"Skill-minute rate of change: {FormatTeamAmount(sample.West.RawSkill - sample.East.RawSkill, "0")}\n" +
                     $"Effective skill correction: {FormatTeamAmount(sample.Adjustment, "None")}\n\n")
-                .AddField("\nConfiguration parameters\n" +
+                .AddField("\nConfiguration parameters\n",
                     $"Skill-minute weight: **{sample.Weight:0.####}**\n" +
                     $"Headcount modifier: **{sample.HeadcountModifier:0.##}**\n" +
                     $"Recommendation queued: **{(sample.RecommendationQueued ? "Yes" : "No")}**")
