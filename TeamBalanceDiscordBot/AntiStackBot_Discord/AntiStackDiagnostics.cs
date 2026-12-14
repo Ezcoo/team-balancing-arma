@@ -3,6 +3,7 @@ using Discord.Net;
 using Discord.WebSocket;
 using MySql.Data.MySqlClient;
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using System.Text.RegularExpressions;
 using System.Threading;
@@ -258,10 +259,21 @@ namespace A2WASPDiscordBot_Windows_App
             if (players == null || players.Length == 0)
                 return embed.WithDescription("No players on either team.").Build();
 
-            var lines = players.OrderBy(player => player.Name, StringComparer.OrdinalIgnoreCase)
-                .ThenByDescending(player => player.Skill)
-                .Select(player => $"{FormatPlayerName(player.Name)} — **{player.Skill:0.#}**");
-            return embed.WithDescription(string.Join("\n", lines)).Build();
+            var ordered = players.OrderBy(player => player.Name, StringComparer.OrdinalIgnoreCase)
+                .ThenByDescending(player => player.Skill).ToArray();
+
+            string FormatSection(string heading, IEnumerable<DiagnosticsWarnings.PlayerSkill> team)
+            {
+                string lines = string.Join("\n", team.Select(player => $"{FormatPlayerName(player.Name)} — **{player.Skill:0.#}**"));
+                return $"{heading}\n{(lines.Length > 0 ? lines : "No players.")}";
+            }
+
+            string description = FormatSection($"{PlayerList.GetSideEmote(Side.WEST)} **BLUFOR**", ordered.Where(player => player.Side == 1))
+                + "\n\n" + FormatSection($"{PlayerList.GetSideEmote(Side.EAST)} **OPFOR**", ordered.Where(player => player.Side == 2));
+            var unknown = ordered.Where(player => player.Side != 1 && player.Side != 2).ToArray();
+            if (unknown.Length > 0)
+                description += "\n\n" + FormatSection("**Team unavailable**", unknown);
+            return embed.WithDescription(description).Build();
         }
 
         internal static string FormatPlayerName(string name)

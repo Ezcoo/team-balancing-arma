@@ -23,7 +23,7 @@ namespace TeamBalanceArma
         public static string QueueSnapshot(string command)
         {
             decimal[] sample = null;
-            Dictionary<long, string> roster = null;
+            Dictionary<long, (string Name, int Side)> roster = null;
             string[] ingameIds = null;
             if (command != "1005")
             {
@@ -54,7 +54,7 @@ namespace TeamBalanceArma
             return "[1]";
         }
 
-        private static void SaveSnapshot(decimal[] sample, Dictionary<long, string> roster, string[] ingameIds, Stopwatch age)
+        private static void SaveSnapshot(decimal[] sample, Dictionary<long, (string Name, int Side)> roster, string[] ingameIds, Stopwatch age)
         {
             if (sample != null && age.Elapsed.TotalSeconds >= 75)
                 return;
@@ -116,19 +116,25 @@ namespace TeamBalanceArma
             }
         }
 
-        private static Dictionary<long, string> ParseRoster(string payload)
+        private static Dictionary<long, (string Name, int Side)> ParseRoster(string payload)
         {
-            var roster = new Dictionary<long, string>();
+            var roster = new Dictionary<long, (string Name, int Side)>();
             foreach (string entry in payload.Split(new[] { ';' }, StringSplitOptions.RemoveEmptyEntries))
             {
-                int separator = entry.IndexOf(',');
-                if (separator <= 0 ||
-                    !long.TryParse(entry.Substring(0, separator), NumberStyles.None, CultureInfo.InvariantCulture, out long id) ||
-                    id <= 0 || !entry.EndsWith("]", StringComparison.Ordinal) ||
-                    separator + 2 >= entry.Length || entry[separator + 1] != '[')
+                int nameStart = entry.IndexOf('[');
+                if (nameStart <= 1 || entry[nameStart - 1] != ',' || !entry.EndsWith("]", StringComparison.Ordinal))
                     continue;
 
-                string[] codes = entry.Substring(separator + 2, entry.Length - separator - 3)
+                string[] identity = entry.Substring(0, nameStart - 1).Split(',');
+                if (identity.Length > 2 ||
+                    !long.TryParse(identity[0], NumberStyles.None, CultureInfo.InvariantCulture, out long id) || id <= 0)
+                    continue;
+
+                int side = 0;
+                if (identity.Length == 2 && (!int.TryParse(identity[1], out side) || (side != 1 && side != 2)))
+                    continue;
+
+                string[] codes = entry.Substring(nameStart + 1, entry.Length - nameStart - 2)
                     .Split(new[] { ',' }, StringSplitOptions.RemoveEmptyEntries);
                 var name = new char[codes.Length];
                 for (int i = 0; i < codes.Length; i++)
@@ -136,12 +142,12 @@ namespace TeamBalanceArma
                     if (ushort.TryParse(codes[i], NumberStyles.Integer, CultureInfo.InvariantCulture, out ushort code))
                         name[i] = (char)code;
                 }
-                roster[id] = new string(name);
+                roster[id] = (new string(name), side);
             }
             return roster;
         }
 
-        private static string ReadRosterSkills(MySqlConnection connection, Dictionary<long, string> roster, string[] ingameIds)
+        private static string ReadRosterSkills(MySqlConnection connection, Dictionary<long, (string Name, int Side)> roster, string[] ingameIds)
         {
             var skills = new Dictionary<long, double>();
             if (roster.Count > 0)
@@ -170,7 +176,7 @@ namespace TeamBalanceArma
             foreach (var player in roster)
             {
                 double skill = skills.TryGetValue(player.Key, out double value) ? value : Player.CalculateSkill(0, 0);
-                players.Add(new { Guid = player.Key.ToString(CultureInfo.InvariantCulture), Name = player.Value, Skill = skill });
+                players.Add(new { Guid = player.Key.ToString(CultureInfo.InvariantCulture), Name = player.Value.Name, Skill = skill, Side = player.Value.Side });
             }
             int? trackedCount = null;
             if (ingameIds != null)

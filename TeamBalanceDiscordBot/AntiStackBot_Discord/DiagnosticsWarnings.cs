@@ -12,7 +12,7 @@ namespace A2WASPDiscordBot_Windows_App
         private static readonly TimeSpan MismatchGrace = TimeSpan.FromSeconds(20);
         private static readonly TimeSpan MaxSampleGap = TimeSpan.FromSeconds(20);
 
-        internal sealed record PlayerSkill(string Guid, string Name, decimal Skill);
+        internal sealed record PlayerSkill(string Guid, string Name, decimal Skill, int Side = 0);
         internal sealed record Roster(PlayerSkill[] Players, string[] IngameIds, int? TrackedCount);
 
         private DateTimeOffset? previousSample;
