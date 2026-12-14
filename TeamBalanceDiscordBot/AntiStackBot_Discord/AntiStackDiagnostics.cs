@@ -280,7 +280,7 @@ namespace A2WASPDiscordBot_Windows_App
                 .AddField(PlayerList.GetSideEmote(Side.WEST) + " BLUFOR", FormatTeam(sample.West), inline: true)
                 .AddField(PlayerList.GetSideEmote(Side.EAST) + " OPFOR", FormatTeam(sample.East), inline: true)
                 .AddField("\nBalance calculation\n",
-                    $"Effective skill correction: {FormatTeamAmount(sample.Adjustment, "None")} skill\n" +
+                    $"Effective skill correction: {FormatTeamAmount(sample.Adjustment, "None")} skill\n\n" +
                     $"Cumulative gap: {FormatTeamAmount(sample.Gap, "Tied")} skill minutes\n" +
                     $"Rate of change: {FormatTeamAmount(sample.West.RawSkill - sample.East.RawSkill, "0")} skill minutes\n\n")
                 .AddField("\nConfiguration parameters\n",
