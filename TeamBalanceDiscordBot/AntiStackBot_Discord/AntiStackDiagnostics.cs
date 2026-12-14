@@ -95,7 +95,7 @@ namespace A2WASPDiscordBot_Windows_App
                 {
                     Log.Write("Could not update AntiStack diagnostics: " + exception.Message, LogLevel.ERROR);
                 }
-                await Task.Delay(TimeSpan.FromSeconds(10));
+                await Task.Delay(TimeSpan.FromSeconds(5));
             }
         }
 
