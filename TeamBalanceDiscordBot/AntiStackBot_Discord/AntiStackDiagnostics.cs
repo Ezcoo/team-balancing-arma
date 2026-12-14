@@ -218,10 +218,11 @@ namespace A2WASPDiscordBot_Windows_App
                 .WithDescription($"New joiners should pick {side}.")
                 .AddField(PlayerList.GetSideEmote(Side.WEST) + " BLUFOR", FormatTeam(sample.West), inline: true)
                 .AddField(PlayerList.GetSideEmote(Side.EAST) + " OPFOR", FormatTeam(sample.East), inline: true)
-                .AddField("Balance calculation",
-                    $"Skill-minute gap: {FormatTeamAmount(sample.Gap, "Tied")}\n" +
-                    $"Skill-minute change: {FormatTeamAmount(sample.West.RawSkill - sample.East.RawSkill, "0")}\n" +
-                    $"Skill adjustment: {FormatTeamAmount(sample.Adjustment, "None")}\n" +
+                .AddField("\nBalance calculation\n",
+                    $"Skill-minute cumulative gap: {FormatTeamAmount(sample.Gap, "Tied")}\n" +
+                    $"Skill-minute rate of change: {FormatTeamAmount(sample.West.RawSkill - sample.East.RawSkill, "0")}\n" +
+                    $"Effective skill correction: {FormatTeamAmount(sample.Adjustment, "None")}\n\n" +
+                    "STATIC VALUES:\n\n" +
                     $"Skill-minute weight: **{sample.Weight:0.####}**\n" +
                     $"Headcount modifier: **{sample.HeadcountModifier:0.##}**\n" +
                     $"Recommendation queued: **{(sample.RecommendationQueued ? "Yes" : "No")}**")
@@ -249,8 +250,8 @@ namespace A2WASPDiscordBot_Windows_App
                 return $"{heading}\n{(lines.Length > 0 ? lines : "No players.")}";
             }
 
-            string description = FormatSection($"{PlayerList.GetSideEmote(Side.WEST)} **BLUFOR**\n", ordered.Where(player => player.Side == 1))
-                + "\n\n" + FormatSection($"{PlayerList.GetSideEmote(Side.EAST)} **OPFOR**\n", ordered.Where(player => player.Side == 2));
+            string description = FormatSection($"{PlayerList.GetSideEmote(Side.WEST)} **BLUFOR**", ordered.Where(player => player.Side == 1))
+                + "\n\n" + FormatSection($"{PlayerList.GetSideEmote(Side.EAST)} **OPFOR**", ordered.Where(player => player.Side == 2));
             var unknown = ordered.Where(player => player.Side != 1 && player.Side != 2).ToArray();
             if (unknown.Length > 0)
                 description += "\n\n" + FormatSection("**Team unavailable**", unknown);
@@ -275,8 +276,8 @@ namespace A2WASPDiscordBot_Windows_App
             if (amount == 0)
                 return $"**{zeroLabel}**";
 
-            var (teamSide, teamName) = amount > 0 ? (Side.WEST, "BLUFOR") : (Side.EAST, "OPFOR");
-            return $"{PlayerList.GetSideEmote(teamSide)} **{teamName}** · **+{Math.Abs(amount):0.#}**";
+            var (teamSide, teamName) = amount > 0 ? (Side.WEST, "") : (Side.EAST, "");
+            return $"{PlayerList.GetSideEmote(teamSide)} **{teamName}**  **+{Math.Abs(amount):0.#}**";
         }
 
         private static string FormatTeam(Team team) =>
