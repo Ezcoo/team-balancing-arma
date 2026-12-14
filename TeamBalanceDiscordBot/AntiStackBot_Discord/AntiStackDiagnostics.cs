@@ -183,20 +183,28 @@ namespace A2WASPDiscordBot_Windows_App
                 2 => PlayerList.GetSideEmote(Side.EAST) + " **OPFOR**",
                 _ => "**Either side**"
             };
-            const string Signed = "+0.##;-0.##;0";
             return embed
                 .WithDescription($"New joiners should pick {side}.")
                 .AddField(PlayerList.GetSideEmote(Side.WEST) + " BLUFOR", FormatTeam(sample.West), inline: true)
                 .AddField(PlayerList.GetSideEmote(Side.EAST) + " OPFOR", FormatTeam(sample.East), inline: true)
                 .AddField("Balance calculation",
-                    $"Skill-minute gap (BLUFOR − OPFOR): **{sample.Gap.ToString(Signed)}**\n" +
-                    $"Signed skill adjustment: **{sample.Adjustment.ToString(Signed)}**\n" +
-                    $"Skill-minute weight: **{sample.Weight:0.########}**\n" +
-                    $"Headcount modifier: **{sample.HeadcountModifier:0.########}**\n" +
+                    $"Skill-minute gap: {FormatTeamAmount(sample.Gap, "Tied")}\n" +
+                    $"Skill adjustment: {FormatTeamAmount(sample.Adjustment, "None")}\n" +
+                    $"Skill-minute weight: **{sample.Weight:0.####}**\n" +
+                    $"Headcount modifier: **{sample.HeadcountModifier:0.##}**\n" +
                     $"Recommendation queued: **{(sample.RecommendationQueued ? "Yes" : "No")}**")
                 .WithFooter("AntiStack server snapshot")
                 .WithTimestamp(sample.SampledAt)
                 .Build();
+        }
+
+        private static string FormatTeamAmount(decimal amount, string zeroLabel)
+        {
+            if (amount == 0)
+                return $"**{zeroLabel}**";
+
+            var (teamSide, teamName) = amount > 0 ? (Side.WEST, "BLUFOR") : (Side.EAST, "OPFOR");
+            return $"{PlayerList.GetSideEmote(teamSide)} **{teamName}** · **+{Math.Abs(amount):0.#}**";
         }
 
         private static string FormatTeam(Team team) =>
