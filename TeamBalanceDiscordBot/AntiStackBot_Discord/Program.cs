@@ -281,7 +281,7 @@ namespace A2WASPDiscordBot_Windows_App
                             message = "\nJoin " + PlayerList.GetSideEmote(Side.WEST) + " **BLUFOR**.";
                             break;
                         case 2:
-                            message = "\nJoin" + PlayerList.GetSideEmote(Side.EAST) + " **OPFOR**.";
+                            message = "\nJoin " + PlayerList.GetSideEmote(Side.EAST) + " **OPFOR**.";
                             break;
                     }
                 }
