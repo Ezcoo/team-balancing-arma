@@ -17,6 +17,7 @@ namespace A2WASPDiscordBot_Windows_App
 
         private DateTimeOffset? previousSample;
         private readonly Dictionary<string, decimal> previousSkills = new();
+        private readonly Dictionary<int, (string Roster, decimal RawTotal)> previousTeamSkills = new();
         private sealed record SkillMismatch(string Roster, DateTimeOffset Since, bool Reported);
         private readonly Dictionary<int, SkillMismatch> skillMismatches = new();
         private (string Roster, int Tracked)? mismatch;
@@ -87,11 +88,16 @@ namespace A2WASPDiscordBot_Windows_App
                 previousSkills.Remove(absent);
 
             previousSample = sampledAt;
-            if (rawTotals.HasValue && roster.IngameIds != null &&
-                roster.Players.All(player => (player.Side == 1 || player.Side == 2) && !string.IsNullOrEmpty(player.Guid)))
+            bool hasTeamSkills = rawTotals.HasValue && roster.IngameIds != null &&
+                roster.Players.All(player => (player.Side == 1 || player.Side == 2) && !string.IsNullOrEmpty(player.Guid));
+            bool hasCompleteRoster = hasTeamSkills && seen.SetEquals(roster.IngameIds);
+            if (!hasCompleteRoster)
+                previousTeamSkills.Clear();
+
+            if (hasTeamSkills)
             {
-                CheckSkillTotal(roster.Players, 1, rawTotals.Value.West, sampledAt.Value, warnings);
-                CheckSkillTotal(roster.Players, 2, rawTotals.Value.East, sampledAt.Value, warnings);
+                CheckSkillTotal(roster.Players, 1, rawTotals.Value.West, sampledAt.Value, hasCompleteRoster, warnings);
+                CheckSkillTotal(roster.Players, 2, rawTotals.Value.East, sampledAt.Value, hasCompleteRoster, warnings);
             }
             else
             {
@@ -126,9 +132,24 @@ namespace A2WASPDiscordBot_Windows_App
             return warnings.ToArray();
         }
 
-        private void CheckSkillTotal(PlayerSkill[] players, int side, decimal rawTotal, DateTimeOffset sampledAt, List<string> warnings)
+        private void CheckSkillTotal(PlayerSkill[] players, int side, decimal rawTotal, DateTimeOffset sampledAt,
+            bool hasCompleteRoster, List<string> warnings)
         {
             var team = players.Where(player => player.Side == side).DistinctBy(player => player.Guid).ToArray();
+            string roster = string.Join(",", team.Select(player => player.Guid).OrderBy(guid => guid, StringComparer.Ordinal));
+            var (teamSide, name) = side == 1 ? (Side.WEST, "BLUFOR") : (Side.EAST, "OPFOR");
+
+            if (hasCompleteRoster)
+            {
+                if (previousTeamSkills.TryGetValue(side, out var previous) && previous.Roster == roster &&
+                    Math.Abs(rawTotal - previous.RawTotal) >= SkillJump)
+                {
+                    decimal change = rawTotal - previous.RawTotal;
+                    warnings.Add($"{PlayerList.GetSideEmote(teamSide)} **{name} raw team skill changed** from **{previous.RawTotal:0.#}** to **{rawTotal:0.#}** (**{change:+0.#;-0.#;0}**) with the same players.");
+                }
+                previousTeamSkills[side] = (roster, rawTotal);
+            }
+
             // Allow up to one point of difference for whole-number snapshots.
             decimal roundingTolerance = rawTotal == decimal.Truncate(rawTotal) ? 1m : 0m;
             decimal listedTotal = Math.Round(team.Sum(player => player.Skill), 1);
@@ -139,7 +160,6 @@ namespace A2WASPDiscordBot_Windows_App
                 return;
             }
 
-            string roster = string.Join(",", team.Select(player => player.Guid).OrderBy(guid => guid, StringComparer.Ordinal));
             if (!skillMismatches.TryGetValue(side, out SkillMismatch mismatch) || mismatch.Roster != roster)
             {
                 mismatch = new SkillMismatch(roster, sampledAt, false);
@@ -148,7 +168,6 @@ namespace A2WASPDiscordBot_Windows_App
             if (mismatch.Reported || sampledAt - mismatch.Since < MismatchGrace)
                 return;
 
-            var (teamSide, name) = side == 1 ? (Side.WEST, "BLUFOR") : (Side.EAST, "OPFOR");
             warnings.Add($"{PlayerList.GetSideEmote(teamSide)} **{name} raw skill mismatch**: listed players total **{listedTotal:0.#}**, in-game raw total **{rawTotal:0.#}**.");
             skillMismatches[side] = mismatch with { Reported = true };
         }
@@ -157,6 +176,7 @@ namespace A2WASPDiscordBot_Windows_App
         {
             previousSample = null;
             previousSkills.Clear();
+            previousTeamSkills.Clear();
             skillMismatches.Clear();
             mismatch = null;
         }
