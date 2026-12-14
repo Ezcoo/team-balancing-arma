@@ -20,6 +20,7 @@ namespace A2WASPDiscordBot_Windows_App
         private const string RosterTitle = "ANTISTACK PLAYER SKILLS";
         private const string WarningKey = "antistack_warnings";
         private const string WarningTitle = "ANTISTACK WARNINGS";
+        private const ulong WarningRecipientId = 106336240990707712UL;
         private static int running;
 
         private sealed record Team(int Players, decimal RawSkill, decimal EffectiveSkill);
@@ -53,7 +54,7 @@ namespace A2WASPDiscordBot_Windows_App
                 try
                 {
                     if (client.GetChannel(channelId) is SocketTextChannel channel)
-                        await RunAsync(channel, client.CurrentUser.Id);
+                        await RunAsync(channel, client);
                     else
                         Log.Write($"Discord diagnostics channel {channelId} is unavailable.", LogLevel.ERROR);
                 }
@@ -68,13 +69,15 @@ namespace A2WASPDiscordBot_Windows_App
             });
         }
 
-        private static async Task RunAsync(SocketTextChannel channel, ulong botId)
+        private static async Task RunAsync(SocketTextChannel channel, DiscordSocketClient client)
         {
+            ulong botId = client.CurrentUser.Id;
             var balance = new DiagnosticMessage();
             var roster = new DiagnosticMessage();
             var warningPost = new DiagnosticMessage();
             var warnings = new DiagnosticsWarnings();
             var warningHistory = new DiagnosticsWarningHistory(channel.Id);
+            var pendingDirectWarnings = new List<(DateTimeOffset AddedAt, string Text)>();
             DateTimeOffset nextCleanup = DateTimeOffset.UtcNow;
             while (true)
             {
@@ -85,9 +88,19 @@ namespace A2WASPDiscordBot_Windows_App
                     sample == null ? "" : $"{sample.SampledAt:O}|{updateAge}", () => BuildEmbed(sample, updateAge));
                 await UpdateMessageAsync(channel, botId, roster, RosterKey, RosterTitle,
                     sample?.Roster == null ? "" : $"{sample.Roster}|{updateAge}", () => BuildRosterEmbed(sample?.Roster, updateAge));
-                string warningText = warningHistory.Update(warnings.Observe(sample?.SampledAt, sample?.Roster, now), now);
+                string[] newWarnings = warnings.Observe(sample?.SampledAt, sample?.Roster, now);
+                string warningText = warningHistory.Update(newWarnings, now);
+                pendingDirectWarnings.RemoveAll(warning => now - warning.AddedAt >= TimeSpan.FromHours(48));
+                pendingDirectWarnings.AddRange(newWarnings.Select(warning => (now, warning)));
+
                 await UpdateMessageAsync(channel, botId, warningPost, WarningKey, WarningTitle, warningText,
                     () => new EmbedBuilder().WithTitle(WarningTitle).WithDescription(warningText).WithColor(Color.Orange).Build());
+                if (pendingDirectWarnings.Count > 0 && warningPost.Message != null && warningPost.LastContent == warningText)
+                {
+                    string messageUrl = $"https://discord.com/channels/{channel.Guild.Id}/{channel.Id}/{warningPost.Message.Id}";
+                    await SendWarningDmAsync(client, pendingDirectWarnings.Select(warning => warning.Text).ToArray(), messageUrl);
+                    pendingDirectWarnings.Clear();
+                }
                 if (DateTimeOffset.UtcNow >= nextCleanup)
                 {
                     await NotificationMessageCleanup.SweepAsync();
@@ -95,6 +108,44 @@ namespace A2WASPDiscordBot_Windows_App
                 }
                 await Task.Delay(TimeSpan.FromSeconds(5));
             }
+        }
+
+        private static async Task SendWarningDmAsync(DiscordSocketClient client, IReadOnlyList<string> warnings, string messageUrl)
+        {
+            try
+            {
+                var user = await client.Rest.GetUserAsync(WarningRecipientId);
+                if (user == null)
+                {
+                    Log.Write("Could not find the AntiStack warning DM recipient.", LogLevel.ERROR);
+                    return;
+                }
+
+                var dm = await user.CreateDMChannelAsync();
+                await dm.SendMessageAsync(embed: BuildWarningDm(warnings, messageUrl), allowedMentions: AllowedMentions.None);
+            }
+            catch (Exception exception)
+            {
+                Log.Write("Could not send AntiStack warning DM: " + exception.Message, LogLevel.ERROR);
+            }
+        }
+
+        private static Embed BuildWarningDm(IReadOnlyList<string> warnings, string messageUrl)
+        {
+            var description = new System.Text.StringBuilder($"[Open the diagnostics warnings message]({messageUrl})\n\n");
+            int included = 0;
+            foreach (string warning in warnings)
+            {
+                if (description.Length + warning.Length + 1 > 3900)
+                    break;
+                description.Append(warning).Append('\n');
+                included++;
+            }
+            if (included < warnings.Count)
+                description.Append($"\n{warnings.Count - included} additional warnings in the diagnostics message.");
+
+            return new EmbedBuilder().WithTitle("AntiStack warning")
+                .WithDescription(description.ToString().TrimEnd()).WithColor(Color.Orange).Build();
         }
 
         private static async Task UpdateMessageAsync(SocketTextChannel channel, ulong botId, DiagnosticMessage post,
