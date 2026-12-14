@@ -9,4 +9,5 @@ Team-Balance-Arma/obj/x86/
 
 .vs/
 
-/TeamBalanceDiscordBot/AntiStackBot_Discord/obj
+TeamBalanceDiscordBot/AntiStackBot_Discord/obj
+TeamBalanceDiscordBot/AntiStackBot_Discord/bin
