@@ -276,9 +276,9 @@ namespace A2WASPDiscordBot_Windows_App
                 _ => "**Either side**"
             };
             return embed
-                .WithDescription($"New joiners should pick {side}.")
-                .AddField("\n" + PlayerList.GetSideEmote(Side.WEST) + " BLUFOR", FormatTeam(sample.West), inline: true)
-                .AddField("\n" + PlayerList.GetSideEmote(Side.EAST) + " OPFOR", FormatTeam(sample.East), inline: true)
+                .WithDescription($"New joiners should pick {side}.\n")
+                .AddField(PlayerList.GetSideEmote(Side.WEST) + " BLUFOR", FormatTeam(sample.West), inline: true)
+                .AddField(PlayerList.GetSideEmote(Side.EAST) + " OPFOR", FormatTeam(sample.East), inline: true)
                 .AddField("\nBalance calculation\n",
                     $"Effective skill correction: {FormatTeamAmount(sample.Adjustment, "None")} skill\n" +
                     $"Cumulative gap: {FormatTeamAmount(sample.Gap, "Tied")} skill minutes\n" +
