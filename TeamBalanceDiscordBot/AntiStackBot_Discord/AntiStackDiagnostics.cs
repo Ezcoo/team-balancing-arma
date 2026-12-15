@@ -326,8 +326,14 @@ namespace A2WASPDiscordBot_Windows_App
             decimal headcountRate = totalPlayers < 8 ? sample.HeadcountModifier * 2
                 : totalPlayers < 12 ? sample.HeadcountModifier : 0;
             int playerDifference = sample.West.Players - sample.East.Players;
-            decimal westHeadcountBonus = Math.Max(playerDifference, 0) * headcountRate;
-            decimal eastHeadcountBonus = Math.Max(-playerDifference, 0) * headcountRate;
+            string headcountCorrection = "Teams have equal number of players.";
+            if (playerDifference != 0)
+            {
+                Side largerSide = playerDifference > 0 ? Side.WEST : Side.EAST;
+                Team largerTeam = playerDifference > 0 ? sample.West : sample.East;
+                decimal bonus = Math.Abs(playerDifference) * headcountRate;
+                headcountCorrection = $"{PlayerList.GetSideEmote(largerSide)} {FormatHeadcountCorrection(largerTeam, bonus)}";
+            }
 
             return embed
                 .WithDescription($"New joiners should pick {side}.\n")
@@ -337,8 +343,7 @@ namespace A2WASPDiscordBot_Windows_App
                     "_Team raw skill_ \n× _Headcount multiplier_ \n+ _Skill-minutes gap correction_ \n= __Effective skill__")
                 .AddField("\nHeadcount balancing\n",
                     $"Team skill multiplier per extra player: **{headcountRate:0.#%}**\n" +
-                    $"{PlayerList.GetSideEmote(Side.WEST)} {FormatHeadcountCorrection(sample.West, westHeadcountBonus)}\n" +
-                    $"{PlayerList.GetSideEmote(Side.EAST)} {FormatHeadcountCorrection(sample.East, eastHeadcountBonus)}")
+                    headcountCorrection)
                 .AddField("\nSkill-minutes gap correction\n",
                     $"{FormatTeamAmountDecimal(sample.Adjustment, "None")} skill\n")
                 .AddField("\nSkill-minutes gap tracking\n",
