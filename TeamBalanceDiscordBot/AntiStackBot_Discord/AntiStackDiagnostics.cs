@@ -309,24 +309,28 @@ namespace A2WASPDiscordBot_Windows_App
                 2 => PlayerList.GetSideEmote(Side.EAST) + " **OPFOR**",
                 _ => "**Either side**"
             };
+            int totalPlayers = sample.West.Players + sample.East.Players;
+            decimal headcountRate = totalPlayers < 8 ? sample.HeadcountModifier * 2
+                : totalPlayers < 12 ? sample.HeadcountModifier : 0;
+            int playerDifference = sample.West.Players - sample.East.Players;
+            decimal westHeadcountBonus = Math.Max(playerDifference, 0) * headcountRate;
+            decimal eastHeadcountBonus = Math.Max(-playerDifference, 0) * headcountRate;
+
             return embed
                 .WithDescription($"New joiners should pick {side}.\n")
                 .AddField(PlayerList.GetSideEmote(Side.WEST) + " BLUFOR", FormatTeam(sample.West), inline: true)
                 .AddField(PlayerList.GetSideEmote(Side.EAST) + " OPFOR", FormatTeam(sample.East), inline: true)
                 .AddField("\nActual (=effective) skill formula\n",
-                    $"Team raw skill + team skill-minutes gap correction +\nteam player number correction = **Effective skill**")
+                    "Team raw skill × headcount multiplier + skill-minute correction = **Effective skill**")
                 .AddField("\nEffective skill skill-minutes gap correction\n",
                     $"{FormatTeamAmountDecimal(sample.Adjustment, "None")} skill\n")
-                .AddField("\nSkill-minute tracking\n",
-                    $"Cumulative gap: {FormatTeamAmount(sample.Gap, "0")} skill-minutes overhead\n" +
-                    $"Rate of change: {FormatGapRate(sample.Gap, sample.West.RawSkill - sample.East.RawSkill)} skill-minutes / min\n\n")
-                .AddField("\nEffective skill player number correction\n",
-                    $"Current headcount modifier: **{FormatHeadcountCorrectionPercentage(sample.HeadcountModifier)} %**\n" +
-                    $"BLUFOR: **{PlayerList.GetSideEmote(Side.WEST) + " +" + Math.Round((GetTeamEffectiveSkillBeforeSkillGapCorrection(sample, sample.West) - sample.West.RawSkill), 1 , MidpointRounding.AwayFromZero)}** skill\n" +
-                    $"OPFOR: **{PlayerList.GetSideEmote(Side.EAST) + " +" + Math.Round((GetTeamEffectiveSkillBeforeSkillGapCorrection(sample, sample.East) - sample.East.RawSkill), 1, MidpointRounding.AwayFromZero)}** skill\n")
-                .AddField("\nTeam player numbers balancing",
-                    $"Current headcount modifier: **{FormatHeadcountCorrectionPercentage(sample.HeadcountModifier)} %**\n" +
-                    $"Effective skill based on headcount: **{PlayerList.GetSideEmote(GetLeadingSide(sample)) + " +" + Math.Round((FormatLeadingTeam(sample).RawSkill * (1 + sample.HeadcountModifier)), 1, MidpointRounding.AwayFromZero)}** skill\n")
+                .AddField("\nSkill-minutes gap tracking\n",
+                    $"Rate of change: {FormatGapRate(sample.Gap, sample.West.RawSkill - sample.East.RawSkill)} skill-minutes / min\n\n" +
+                    $"Cumulative gap: {FormatTeamAmount(sample.Gap, "0")} skill-minutes overhead\n")
+                .AddField("\nHeadcount correction\n",
+                    $"Bonus per extra player: **{headcountRate:0.#%}**\n" +
+                    $"{PlayerList.GetSideEmote(Side.WEST)} BLUFOR {FormatHeadcountCorrection(sample.West, westHeadcountBonus)}\n" +
+                    $"{PlayerList.GetSideEmote(Side.EAST)} OPFOR {FormatHeadcountCorrection(sample.East, eastHeadcountBonus)}")
                 .AddField("\nConfiguration parameters\n",
                     $"Skill-minute weight: **{sample.Weight*100:0.} %**\n" +
                     $"Recommendation queued: **{(sample.RecommendationQueued ? "Yes" : "No")}**")
@@ -334,97 +338,8 @@ namespace A2WASPDiscordBot_Windows_App
                 .Build();
         }
 
-        private static decimal GetTeamEffectiveSkillBeforeSkillGapCorrection(Sample sample, Team team)
-        {
-            if (FormatLeadingTeam(sample) == team)
-            {
-                if (team == sample.West)
-                {
-                    decimal LeadingTeamEffectiveSkill = sample.West.RawSkill * (1+ FormatHeadcountCorrectionDecimal(sample.HeadcountModifier));
-                    LeadingTeamEffectiveSkill = Math.Round(LeadingTeamEffectiveSkill, 1, MidpointRounding.AwayFromZero);
-                    return LeadingTeamEffectiveSkill;
-                }
-                else
-                {
-                    {
-                        decimal LeadingTeamEffectiveSkill = sample.East.RawSkill * (1 + FormatHeadcountCorrectionDecimal(sample.HeadcountModifier));
-                        LeadingTeamEffectiveSkill = Math.Round(LeadingTeamEffectiveSkill, 1, MidpointRounding.AwayFromZero);
-                        return LeadingTeamEffectiveSkill;
-                    }
-                }
-            }
-            else
-            {
-                if (team == sample.West)
-                {
-                    decimal LosingTeamEffectiveSkill = sample.West.RawSkill;
-                    LosingTeamEffectiveSkill = Math.Round(LosingTeamEffectiveSkill, 1, MidpointRounding.AwayFromZero);
-                    return LosingTeamEffectiveSkill;
-                }
-                else
-                {
-                    decimal LosingTeamEffectiveSkill = sample.East.RawSkill;
-                    LosingTeamEffectiveSkill = Math.Round(LosingTeamEffectiveSkill, 1, MidpointRounding.AwayFromZero);
-                    return LosingTeamEffectiveSkill;
-                }
-            }
-        }
-
-        private static Team FormatLeadingTeam(Sample sample)
-        {
-            Side team = (sample.West.EffectiveSkill - sample.East.EffectiveSkill) > 0 ? (Side.WEST) : (Side.EAST);
-
-            if (team == Side.WEST)
-            {
-                return sample.West;
-            }
-
-            return sample.East;
-        }
-
-        private static Side GetLeadingSide(Sample sample)
-        {
-            Side team = (sample.West.EffectiveSkill - sample.East.EffectiveSkill) > 0 ? (Side.WEST) : (Side.EAST);
-
-            return team;
-        }
-
-        private static int FormatHeadcountCorrectionPercentage(decimal headcountModifier)
-        {
-            int totalPlayers = (PlayerList.GetPlayerCountOnSide(Side.WEST) + PlayerList.GetPlayerCountOnSide(Side.EAST));
-
-            if (totalPlayers < 12)
-            {
-                if (totalPlayers < 8)
-                {
-                    return 30;
-                }
-
-                return 15;
-            } else 
-            {
-                return 0;
-            }
-        }
-
-        private static decimal FormatHeadcountCorrectionDecimal(decimal headcountModifier)
-        {
-            int totalPlayers = (PlayerList.GetPlayerCountOnSide(Side.WEST) + PlayerList.GetPlayerCountOnSide(Side.EAST));
-
-            if (totalPlayers < 12)
-            {
-                if (totalPlayers < 8)
-                {
-                    return 0.3M;
-                }
-
-                return 0.15M;
-            }
-            else
-            {
-                return 0;
-            }
-        }
+        private static string FormatHeadcountCorrection(Team team, decimal bonus) =>
+            $"**×{1 + bonus:0.##}** (**{team.RawSkill * bonus:+0.#;-0.#;0}** skill)";
 
         private static Embed BuildRosterEmbed(string roster, string updateTime)
         {
