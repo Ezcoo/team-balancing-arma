@@ -299,18 +299,19 @@ namespace A2WASPDiscordBot_Windows_App
                 .AddField("\nBalance calculation\n",
                     $"Effective skill correction: {FormatTeamAmountDecimal(sample.Adjustment, "None")} skill\n")
                 .AddField("\nTeam player numbers balancing",
-                    $"Current headcount modifier: **{FormatHeadcountCorrectionPercentage(sample.HeadcountModifier)} %**\n")
+                    $"Current headcount modifier: **{FormatHeadcountCorrectionPercentage(sample.HeadcountModifier)} %**\n" +
+                    $"Effective skill based on headcount: **{FormatHeadcountCorrectionPercentage(sample.HeadcountModifier) * PlayerList.GetTotalPlayerCount()} %**\n")
                 .AddField("\nSkill-minute tracking\n",
                     $"Cumulative gap: {FormatTeamAmount(sample.Gap, "0")} skill-minutes overhead\n" +
                     $"Rate of change: {FormatGapRate(sample.Gap, sample.West.RawSkill - sample.East.RawSkill)} skill-minutes / min\n\n")
                 .AddField("\nConfiguration parameters\n",
-                    $"Skill-minute weight: **{sample.Weight*100:0.##} %**\n" +
+                    $"Skill-minute weight: **{sample.Weight*100:0.} %**\n" +
                     $"Recommendation queued: **{(sample.RecommendationQueued ? "Yes" : "No")}**")
                 .WithFooter("Last updated at: " + updateTime)
                 .Build();
         }
 
-        private static object FormatHeadcountCorrectionPercentage(decimal headcountModifier)
+        private static int FormatHeadcountCorrectionPercentage(decimal headcountModifier)
         {
             int totalPlayers = (PlayerList.GetPlayerCountOnSide(Side.WEST) + PlayerList.GetPlayerCountOnSide(Side.EAST));
 
