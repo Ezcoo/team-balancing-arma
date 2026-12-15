@@ -17,7 +17,7 @@ namespace A2WASPDiscordBot_Windows_App
 {
     internal static class AntiStackDiagnostics
     {
-        private const string ChannelSetting = "antiStackDiagnosticsChannel";
+        private const string PreviousChannelSetting = "antiStackDiagnosticsChannel";
         private const string WarningPostSetting = "antiStackPostWarnings";
         private const string PersistKey = "antistack_diagnostics";
         private const string Title = "ANTISTACK DIAGNOSTICS";
@@ -29,6 +29,7 @@ namespace A2WASPDiscordBot_Windows_App
         private static readonly TimeZoneInfo FooterTimeZone = TimeZoneInfo.FindSystemTimeZoneById(
             OperatingSystem.IsWindows() ? "FLE Standard Time" : "Europe/Helsinki");
         private static int running;
+        private static ulong statusMessageId;
 
         private sealed record Team(int Players, decimal RawSkill, decimal EffectiveSkill);
         private sealed record Sample(int Side, Team West, Team East, decimal Gap, decimal Adjustment,
@@ -40,19 +41,9 @@ namespace A2WASPDiscordBot_Windows_App
             public string LastContent { get; set; }
         }
 
-        public static void Start(DiscordSocketClient client)
+        public static void Start(DiscordSocketClient client, SocketTextChannel channel, ulong statusId)
         {
-            string setting = Environment.GetEnvironmentVariable(ChannelSetting);
-            if (string.IsNullOrWhiteSpace(setting))
-                return;
-
-            if (!ulong.TryParse(setting, out ulong channelId) || channelId == 0
-                || channelId == GlobalVariables.ConvertIDtoULong(GlobalVariables.GuildChannel1)
-                || channelId == GlobalVariables.ConvertIDtoULong(GlobalVariables.NotifyChannel1))
-            {
-                Log.Write($"{ChannelSetting} must be a dedicated Discord text channel ID.", LogLevel.ERROR);
-                return;
-            }
+            Volatile.Write(ref statusMessageId, statusId);
             if (Interlocked.Exchange(ref running, 1) != 0)
                 return;
 
@@ -60,10 +51,7 @@ namespace A2WASPDiscordBot_Windows_App
             {
                 try
                 {
-                    if (client.GetChannel(channelId) is SocketTextChannel channel)
-                        await RunAsync(channel, client);
-                    else
-                        Log.Write($"Discord diagnostics channel {channelId} is unavailable.", LogLevel.ERROR);
+                    await RunAsync(channel, client);
                 }
                 catch (Exception exception)
                 {
@@ -84,7 +72,10 @@ namespace A2WASPDiscordBot_Windows_App
             bool postWarnings = bool.TryParse(Environment.GetEnvironmentVariable(WarningPostSetting), out bool enabled) && enabled;
             var warningPost = new DiagnosticMessage();
             var warnings = new DiagnosticsWarnings();
-            var warningHistory = new DiagnosticsWarningHistory(channel.Id);
+            ulong.TryParse(Environment.GetEnvironmentVariable(PreviousChannelSetting), out ulong previousChannelId);
+            var warningHistory = new DiagnosticsWarningHistory(previousChannelId == 0 ? channel.Id : previousChannelId);
+            var previousChannel = previousChannelId != 0 && previousChannelId != channel.Id
+                ? client.GetChannel(previousChannelId) as SocketTextChannel : null;
             var pendingDirectWarnings = new List<(DateTimeOffset AddedAt, string Text)>();
             DateTimeOffset nextCleanup = DateTimeOffset.UtcNow;
             while (true)
@@ -92,10 +83,13 @@ namespace A2WASPDiscordBot_Windows_App
                 Sample sample = ReadSample();
                 DateTimeOffset now = DateTimeOffset.UtcNow;
                 string updateTime = sample == null ? "" : FormatUpdateTime(sample.SampledAt);
-                await UpdateMessageAsync(channel, botId, balance, PersistKey, Title,
+                await UpdateMessageAsync(channel, botId, Volatile.Read(ref statusMessageId), balance, PersistKey, Title,
                     sample == null ? "" : $"{sample.SampledAt:O}", () => BuildEmbed(sample, updateTime));
-                await UpdateMessageAsync(channel, botId, roster, RosterKey, RosterTitle,
-                    sample?.Roster == null ? "" : $"{sample.Roster}|{updateTime}", () => BuildRosterEmbed(sample?.Roster, updateTime));
+                if (balance.Message != null)
+                {
+                    await UpdateMessageAsync(channel, botId, balance.Message.Id, roster, RosterKey, RosterTitle,
+                        sample?.Roster == null ? "" : $"{sample.Roster}|{updateTime}", () => BuildRosterEmbed(sample?.Roster, updateTime));
+                }
                 string[] newWarnings = warnings.Observe(sample?.SampledAt, sample?.Roster, now,
                     sample == null ? null : (sample.West.RawSkill, sample.East.RawSkill));
                 string warningText = warningHistory.Update(newWarnings, now);
@@ -103,9 +97,9 @@ namespace A2WASPDiscordBot_Windows_App
                 pendingDirectWarnings.AddRange(newWarnings.Select(warning => (now, warning)));
 
                 string messageUrl = null;
-                if (postWarnings)
+                if (postWarnings && balance.Message != null && roster.Message != null)
                 {
-                    await UpdateMessageAsync(channel, botId, warningPost, WarningKey, WarningTitle, warningText,
+                    await UpdateMessageAsync(channel, botId, roster.Message.Id, warningPost, WarningKey, WarningTitle, warningText,
                         () => new EmbedBuilder().WithTitle(WarningTitle).WithDescription(warningText).WithColor(Color.Orange).Build());
                     if (warningPost.Message != null && warningPost.LastContent == warningText)
                         messageUrl = $"https://discord.com/channels/{channel.Guild.Id}/{channel.Id}/{warningPost.Message.Id}";
@@ -115,6 +109,23 @@ namespace A2WASPDiscordBot_Windows_App
                 {
                     await SendWarningDmAsync(client, pendingDirectWarnings.Select(warning => warning.Text).ToArray(), messageUrl, sample?.Roster);
                     pendingDirectWarnings.Clear();
+                }
+                if (previousChannel != null && balance.Message != null && roster.Message != null
+                    && (!postWarnings || warningPost.Message != null))
+                {
+                    try
+                    {
+                        // All matching posts in the previous channel are older than this cutoff.
+                        await FindMessageAsync(previousChannel, botId, ulong.MaxValue, PersistKey, Title);
+                        await FindMessageAsync(previousChannel, botId, ulong.MaxValue, RosterKey, RosterTitle);
+                        if (postWarnings)
+                            await FindMessageAsync(previousChannel, botId, ulong.MaxValue, WarningKey, WarningTitle);
+                    }
+                    catch (Exception exception)
+                    {
+                        Log.Write("Could not remove the previous diagnostics posts: " + exception.Message, LogLevel.ERROR);
+                    }
+                    previousChannel = null;
                 }
                 if (DateTimeOffset.UtcNow >= nextCleanup)
                 {
@@ -186,14 +197,16 @@ namespace A2WASPDiscordBot_Windows_App
                 .WithDescription(description.ToString().TrimEnd()).WithColor(Color.Orange).Build();
         }
 
-        private static async Task UpdateMessageAsync(SocketTextChannel channel, ulong botId, DiagnosticMessage post,
+        private static async Task UpdateMessageAsync(SocketTextChannel channel, ulong botId, ulong afterMessageId, DiagnosticMessage post,
             string key, string title, string content, Func<Embed> render)
         {
             try
             {
-                if (post.Message == null)
+                if (post.Message == null || post.Message.Id <= afterMessageId)
                 {
-                    post.Message = await FindMessageAsync(channel, botId, key, title);
+                    post.Message = null;
+                    post.LastContent = null;
+                    post.Message = await FindMessageAsync(channel, botId, afterMessageId, key, title);
                     if (post.Message == null)
                     {
                         post.Message = await channel.SendMessageAsync(embed: render(), allowedMentions: AllowedMentions.None);
@@ -219,7 +232,7 @@ namespace A2WASPDiscordBot_Windows_App
             }
         }
 
-        private static async Task<IUserMessage> FindMessageAsync(SocketTextChannel channel, ulong botId, string key, string title)
+        private static async Task<IUserMessage> FindMessageAsync(SocketTextChannel channel, ulong botId, ulong afterMessageId, string key, string title)
         {
             var permissions = channel.Guild.CurrentUser.GetPermissions(channel);
             if (!permissions.ViewChannel || !permissions.ReadMessageHistory)
@@ -229,7 +242,7 @@ namespace A2WASPDiscordBot_Windows_App
                 candidate is IUserMessage && candidate.Author.Id == botId && candidate.Embeds.Any(embed => embed.Title == title);
 
             var saved = await PersistedMessageLookup.TryGetAsync(key, channel);
-            IUserMessage retained = IsDiagnostics(saved) ? saved : null;
+            IUserMessage retained = IsDiagnostics(saved) && saved.Id > afterMessageId ? saved : null;
 
             // Read the channel before posting. The saved ID is a fast recovery path even if history is incomplete.
             await foreach (var page in ((IMessageChannel)channel).GetMessagesAsync(limit: int.MaxValue))
@@ -239,11 +252,11 @@ namespace A2WASPDiscordBot_Windows_App
                     if (!IsDiagnostics(candidate))
                         continue;
                     var existing = (IUserMessage)candidate;
-                    if (retained == null)
+                    if (existing.Id > afterMessageId && retained == null)
                     {
                         retained = existing;
                     }
-                    else if (existing.Id != retained.Id)
+                    else if (existing.Id != retained?.Id)
                     {
                         try
                         {

@@ -13,6 +13,7 @@ namespace A2WASPDiscordBot_Windows_App
     {
         private static DiscordSocketClient _client;
         private static EmbedBuilder _embedBuilder;
+        private static int statusLoopRunning;
 
         public static Task Main(string[] args) => new Program().MainAsync();
 
@@ -51,7 +52,8 @@ namespace A2WASPDiscordBot_Windows_App
         private static Task OnReadyAsync()
         {
             Log.Write("Bot is ready!", LogLevel.IMPORTANT);
-            AntiStackDiagnostics.Start(_client);
+            if (Interlocked.Exchange(ref statusLoopRunning, 1) != 0)
+                return Task.CompletedTask;
 
             // Run the long loop in the background so the gateway thread is never blocked.
             _ = Task.Run(async () =>
@@ -63,6 +65,10 @@ namespace A2WASPDiscordBot_Windows_App
                 catch (Exception ex)
                 {
                     Log.Write("Status loop crashed: " + ex, LogLevel.ERROR);
+                }
+                finally
+                {
+                    Interlocked.Exchange(ref statusLoopRunning, 0);
                 }
             });
 
@@ -101,8 +107,7 @@ namespace A2WASPDiscordBot_Windows_App
                 }
             }
 
-            // Create (only if needed) OR reuse the latest bot-authored status embed in that channel.
-            IUserMessage statusMessage = await GetOrCreateStatusMessageAsync(channel, HistorySearchLimit);
+            IUserMessage statusMessage = null;
 
             while (true)
             {
@@ -113,6 +118,9 @@ namespace A2WASPDiscordBot_Windows_App
                     {
                         statusMessage = await GetOrCreateStatusMessageAsync(channel, HistorySearchLimit);
                     }
+
+                    if (channel is SocketTextChannel textChannel)
+                        AntiStackDiagnostics.Start(_client, textChannel, statusMessage.Id);
 
                     _embedBuilder
                         .WithFooter(footer => footer.Text = "Thank you for balancing the teams! Good luck – and have fun! :)")
@@ -154,15 +162,18 @@ namespace A2WASPDiscordBot_Windows_App
         }
 
         /// <summary>
-        /// Returns the latest message in the channel authored by this bot. If none exists, sends a new one and returns it.
-        /// This ensures we only send a new message when there are no other bot messages in the channel.
+        /// Reuses the bot's regular balance embed in the channel, or posts it if missing.
         /// </summary>
         private static async Task<IUserMessage> GetOrCreateStatusMessageAsync(IMessageChannel channel, int historyLimit)
         {
             const string PersistKey = "status";
 
+            bool IsStatusMessage(IUserMessage message) =>
+                message?.Author?.Id == _client.CurrentUser.Id && !message.Components.Any()
+                && message.Embeds.Any(embed => embed.Title is "TEAM BALANCE" or "TEAM SKILL BALANCE");
+
             var persisted = await PersistedMessageLookup.TryGetAsync(PersistKey, channel);
-            if (persisted != null)
+            if (IsStatusMessage(persisted))
             {
                 Log.Write($"Reusing persisted status message (id={persisted.Id}).", LogLevel.INFO);
                 return persisted;
@@ -172,11 +183,9 @@ namespace A2WASPDiscordBot_Windows_App
             {
                 var msgs = await channel.GetMessagesAsync(historyLimit).FlattenAsync();
 
-                // Pick the newest message authored by THIS bot in the channel, excluding the
-                // legacy button menus (which have components; the status embed never does).
                 var existing = msgs
                     .OfType<IUserMessage>()
-                    .Where(m => m.Author != null && m.Author.Id == _client.CurrentUser.Id && !m.Components.Any())
+                    .Where(IsStatusMessage)
                     .OrderByDescending(m => m.Timestamp)
                     .FirstOrDefault();
 
