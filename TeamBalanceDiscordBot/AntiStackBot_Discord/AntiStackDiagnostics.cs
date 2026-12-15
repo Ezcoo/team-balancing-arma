@@ -321,14 +321,14 @@ namespace A2WASPDiscordBot_Windows_App
                 .AddField(PlayerList.GetSideEmote(Side.WEST) + " BLUFOR", FormatTeam(sample.West), inline: true)
                 .AddField(PlayerList.GetSideEmote(Side.EAST) + " OPFOR", FormatTeam(sample.East), inline: true)
                 .AddField("\nActual (=effective) skill formula\n",
-                    "Team raw skill \n× headcount multiplier \n+ skill-minute correction \n= **Effective skill**")
-                .AddField("\nEffective skill skill-minutes gap correction\n",
+                    "Team raw skill \n× headcount multiplier \n+ skill-minutes gap correction \n= **Effective skill**")
+                .AddField("\nSkill-minutes gap correction\n",
                     $"{FormatTeamAmountDecimal(sample.Adjustment, "None")} skill\n")
                 .AddField("\nSkill-minutes gap tracking\n",
                     $"Rate of change: {FormatGapRate(sample.Gap, sample.West.RawSkill - sample.East.RawSkill)} skill-minutes / min\n" +
-                    $"Cumulative gap: {FormatTeamAmount(sample.Gap, "0")} skill-minutes overhead\n")
+                    $"Total gap: {FormatTeamAmount(sample.Gap, "0")} skill-minutes overhead\n")
                 .AddField("\nHeadcount correction\n",
-                    $"Bonus per extra player: **{headcountRate:0.#%}**\n" +
+                    $"Team skill increase per extra player: **{headcountRate:0.#%}**\n" +
                     $"{PlayerList.GetSideEmote(Side.WEST)} BLUFOR {FormatHeadcountCorrection(sample.West, westHeadcountBonus)}\n" +
                     $"{PlayerList.GetSideEmote(Side.EAST)} OPFOR {FormatHeadcountCorrection(sample.East, eastHeadcountBonus)}")
                 .AddField("\nConfiguration parameters\n",
@@ -339,7 +339,7 @@ namespace A2WASPDiscordBot_Windows_App
         }
 
         private static string FormatHeadcountCorrection(Team team, decimal bonus) =>
-            $"**{team.RawSkill * bonus:+0.#;-0.#;0}** skill)";
+            $"**{team.RawSkill * bonus:+0.#;-0.#;0}** skill";
 
         private static Embed BuildRosterEmbed(string roster, string updateTime)
         {
