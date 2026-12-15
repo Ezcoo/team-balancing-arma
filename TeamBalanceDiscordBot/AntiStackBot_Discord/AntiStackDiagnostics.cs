@@ -300,7 +300,7 @@ namespace A2WASPDiscordBot_Windows_App
                     $"Effective skill correction: {FormatTeamAmountDecimal(sample.Adjustment, "None")} skill\n")
                 .AddField("\nTeam player numbers balancing",
                     $"Current headcount modifier: **{FormatHeadcountCorrectionPercentage(sample.HeadcountModifier)} %**\n" +
-                    $"Effective skill based on headcount: **{(FormatLeadingTeamEffectiveSkill(sample).RawSkill * (1 + sample.HeadcountModifier)):0.#}**\n")
+                    $"Effective skill based on headcount: **{PlayerList.GetSideEmote(GetLeadingSide(sample)) + " " + (FormatLeadingTeam(sample).RawSkill * (1 + sample.HeadcountModifier)):0.#}**\n")
                 .AddField("\nSkill-minute tracking\n",
                     $"Cumulative gap: {FormatTeamAmount(sample.Gap, "0")} skill-minutes overhead\n" +
                     $"Rate of change: {FormatGapRate(sample.Gap, sample.West.RawSkill - sample.East.RawSkill)} skill-minutes / min\n\n")
@@ -311,7 +311,7 @@ namespace A2WASPDiscordBot_Windows_App
                 .Build();
         }
 
-        private static Team FormatLeadingTeamEffectiveSkill(Sample sample)
+        private static Team FormatLeadingTeam(Sample sample)
         {
             Side team = (sample.West.EffectiveSkill - sample.East.EffectiveSkill) > 0 ? (Side.WEST) : (Side.EAST);
 
@@ -321,6 +321,13 @@ namespace A2WASPDiscordBot_Windows_App
             }
 
             return sample.East;
+        }
+
+        private static Side GetLeadingSide(Sample sample)
+        {
+            Side team = (sample.West.EffectiveSkill - sample.East.EffectiveSkill) > 0 ? (Side.WEST) : (Side.EAST);
+
+            return team;
         }
 
         private static int FormatHeadcountCorrectionPercentage(decimal headcountModifier)
