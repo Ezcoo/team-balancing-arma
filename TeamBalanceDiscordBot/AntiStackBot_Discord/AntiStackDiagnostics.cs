@@ -339,7 +339,7 @@ namespace A2WASPDiscordBot_Windows_App
         }
 
         private static string FormatHeadcountCorrection(Team team, decimal bonus) =>
-            $"**×{1 + bonus:0.##}** (**{team.RawSkill * bonus:+0.#;-0.#;0}** skill)";
+            $"**{team.RawSkill * bonus:+0.#;-0.#;0}** skill)";
 
         private static Embed BuildRosterEmbed(string roster, string updateTime)
         {
