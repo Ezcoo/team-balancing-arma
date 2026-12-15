@@ -321,16 +321,16 @@ namespace A2WASPDiscordBot_Windows_App
                 .AddField(PlayerList.GetSideEmote(Side.WEST) + " BLUFOR", FormatTeam(sample.West), inline: true)
                 .AddField(PlayerList.GetSideEmote(Side.EAST) + " OPFOR", FormatTeam(sample.East), inline: true)
                 .AddField("\nActual (=effective) skill formula\n",
-                    "Team raw skill \n× headcount multiplier \n+ skill-minutes gap correction \n= **Effective skill**")
+                    "Team raw skill \n× headcount multiplier \n+ skill-minutes gap correction \n= __Effective skill__")
+                .AddField("\nHeadcount balancing\n",
+                    $"Team skill multiplier per extra player: **{headcountRate:0.#%}**\n" +
+                    $"{PlayerList.GetSideEmote(Side.WEST)}: {FormatHeadcountCorrection(sample.West, westHeadcountBonus)}\n" +
+                    $"{PlayerList.GetSideEmote(Side.EAST)}: {FormatHeadcountCorrection(sample.East, eastHeadcountBonus)}")
                 .AddField("\nSkill-minutes gap correction\n",
                     $"{FormatTeamAmountDecimal(sample.Adjustment, "None")} skill\n")
                 .AddField("\nSkill-minutes gap tracking\n",
                     $"Rate of change: {FormatGapRate(sample.Gap, sample.West.RawSkill - sample.East.RawSkill)} skill-minutes / min\n" +
                     $"Total gap: {FormatTeamAmount(sample.Gap, "0")} skill-minutes overhead\n")
-                .AddField("\nHeadcount correction\n",
-                    $"Team skill increase per extra player: **{headcountRate:0.#%}**\n" +
-                    $"{PlayerList.GetSideEmote(Side.WEST)} BLUFOR {FormatHeadcountCorrection(sample.West, westHeadcountBonus)}\n" +
-                    $"{PlayerList.GetSideEmote(Side.EAST)} OPFOR {FormatHeadcountCorrection(sample.East, eastHeadcountBonus)}")
                 .AddField("\nConfiguration parameters\n",
                     $"Skill-minute weight: **{sample.Weight*100:0.} %**\n" +
                     $"Recommendation queued: **{(sample.RecommendationQueued ? "Yes" : "No")}**")
@@ -339,7 +339,7 @@ namespace A2WASPDiscordBot_Windows_App
         }
 
         private static string FormatHeadcountCorrection(Team team, decimal bonus) =>
-            $"**{team.RawSkill * bonus:+0.#;-0.#;0}** skill increase for team";
+            $"**{team.RawSkill * bonus:+0.#;-0.#;+0}** skill";
 
         private static Embed BuildRosterEmbed(string roster, string updateTime)
         {
