@@ -300,11 +300,11 @@ namespace A2WASPDiscordBot_Windows_App
                     $"{FormatTeamAmountDecimal(sample.Adjustment, "None")} skill\n")
                 .AddField("\nEffective skill player number correction\n",
                     $"Current headcount modifier: **{FormatHeadcountCorrectionPercentage(sample.HeadcountModifier)} %**\n" +
-                    $"BLUFOR: **{PlayerList.GetSideEmote(Side.WEST) + " +" + Math.Round((GetTeamEffectiveSkillBeforeSkillGapCorrection(sample, sample.West) - sample.West.RawSkill), 1 , MidpointRounding.AwayFromZero)}**\n" +
-                    $"OPFOR: **{PlayerList.GetSideEmote(Side.EAST) + " +" + Math.Round((GetTeamEffectiveSkillBeforeSkillGapCorrection(sample, sample.East) - sample.East.RawSkill), 1, MidpointRounding.AwayFromZero)}**\n")
+                    $"BLUFOR: **{PlayerList.GetSideEmote(Side.WEST) + " +" + Math.Round((GetTeamEffectiveSkillBeforeSkillGapCorrection(sample, sample.West) - sample.West.RawSkill), 1 , MidpointRounding.AwayFromZero)}** skill\n" +
+                    $"OPFOR: **{PlayerList.GetSideEmote(Side.EAST) + " +" + Math.Round((GetTeamEffectiveSkillBeforeSkillGapCorrection(sample, sample.East) - sample.East.RawSkill), 1, MidpointRounding.AwayFromZero)}** skill\n")
                 .AddField("\nTeam player numbers balancing",
                     $"Current headcount modifier: **{FormatHeadcountCorrectionPercentage(sample.HeadcountModifier)} %**\n" +
-                    $"Effective skill based on headcount: **{PlayerList.GetSideEmote(GetLeadingSide(sample)) + " " + Math.Round((FormatLeadingTeam(sample).RawSkill * (1 + sample.HeadcountModifier)), 1, MidpointRounding.AwayFromZero)}**\n")
+                    $"Effective skill based on headcount: **{PlayerList.GetSideEmote(GetLeadingSide(sample)) + " " + Math.Round((FormatLeadingTeam(sample).RawSkill * (1 + sample.HeadcountModifier)), 1, MidpointRounding.AwayFromZero)}** skill\n")
                 .AddField("\nSkill-minute tracking\n",
                     $"Cumulative gap: {FormatTeamAmount(sample.Gap, "0")} skill-minutes overhead\n" +
                     $"Rate of change: {FormatGapRate(sample.Gap, sample.West.RawSkill - sample.East.RawSkill)} skill-minutes / min\n\n")
@@ -321,14 +321,14 @@ namespace A2WASPDiscordBot_Windows_App
             {
                 if (team == sample.West)
                 {
-                    decimal LeadingTeamEffectiveSkill = sample.West.RawSkill * (1 + sample.HeadcountModifier);
+                    decimal LeadingTeamEffectiveSkill = sample.West.RawSkill * (1+ FormatHeadcountCorrectionDecimal(sample.HeadcountModifier));
                     LeadingTeamEffectiveSkill = Math.Round(LeadingTeamEffectiveSkill, 1, MidpointRounding.AwayFromZero);
                     return LeadingTeamEffectiveSkill;
                 }
                 else
                 {
                     {
-                        decimal LeadingTeamEffectiveSkill = sample.East.RawSkill * (1 + sample.HeadcountModifier);
+                        decimal LeadingTeamEffectiveSkill = sample.East.RawSkill * (1 + FormatHeadcountCorrectionDecimal(sample.HeadcountModifier));
                         LeadingTeamEffectiveSkill = Math.Round(LeadingTeamEffectiveSkill, 1, MidpointRounding.AwayFromZero);
                         return LeadingTeamEffectiveSkill;
                     }
@@ -383,6 +383,25 @@ namespace A2WASPDiscordBot_Windows_App
 
                 return 15;
             } else 
+            {
+                return 0;
+            }
+        }
+
+        private static decimal FormatHeadcountCorrectionDecimal(decimal headcountModifier)
+        {
+            int totalPlayers = (PlayerList.GetPlayerCountOnSide(Side.WEST) + PlayerList.GetPlayerCountOnSide(Side.EAST));
+
+            if (totalPlayers < 12)
+            {
+                if (totalPlayers < 8)
+                {
+                    return 0.3M;
+                }
+
+                return 0.15M;
+            }
+            else
             {
                 return 0;
             }
