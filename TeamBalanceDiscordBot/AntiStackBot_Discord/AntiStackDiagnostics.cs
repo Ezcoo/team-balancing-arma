@@ -298,11 +298,11 @@ namespace A2WASPDiscordBot_Windows_App
                 .AddField(PlayerList.GetSideEmote(Side.EAST) + " OPFOR", FormatTeam(sample.East), inline: true)
                 .AddField("\nBalance calculation\n",
                     $"Effective skill correction: {FormatTeamAmountDecimal(sample.Adjustment, "None")} skill\n")
+                .AddField("\nTeam player numbers balancing",
+                    $"Current headcount modifier: **{FormatHeadcountCorrectionPercentage(sample.HeadcountModifier)} %**\n")
                 .AddField("\nSkill-minute tracking\n",
                     $"Cumulative gap: {FormatTeamAmount(sample.Gap, "0")} skill-minutes overhead\n" +
                     $"Rate of change: {FormatGapRate(sample.Gap, sample.West.RawSkill - sample.East.RawSkill)} skill-minutes / min\n\n")
-                .AddField("\nTeam player numbers balancing",
-                    $"Current headcount modifier: **{FormatHeadcountCorrectionPercentage(sample.HeadcountModifier)} %**\n")
                 .AddField("\nConfiguration parameters\n",
                     $"Skill-minute weight: **{sample.Weight*100:0.##} %**\n" +
                     $"Recommendation queued: **{(sample.RecommendationQueued ? "Yes" : "No")}**")
