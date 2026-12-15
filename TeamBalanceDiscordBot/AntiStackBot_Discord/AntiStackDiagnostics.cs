@@ -302,7 +302,7 @@ namespace A2WASPDiscordBot_Windows_App
                     $"Cumulative gap: {FormatTeamAmount(sample.Gap, "0")} skill-minutes overhead\n" +
                     $"Rate of change: {FormatGapRate(sample.Gap, sample.West.RawSkill - sample.East.RawSkill)} skill-minutes / min\n\n")
                 .AddField("\nTeam player numbers balancing",
-                    $"Current headcount modifier: **{FormatHeadcount(sample.HeadcountModifier*100)} %**\n")
+                    $"Current headcount modifier: **{FormatHeadcountCorrectionPercentage(sample.HeadcountModifier)} %**\n")
                 .AddField("\nConfiguration parameters\n",
                     $"Skill-minute weight: **{sample.Weight*100:0.##} %**\n" +
                     $"Recommendation queued: **{(sample.RecommendationQueued ? "Yes" : "No")}**")
@@ -310,7 +310,7 @@ namespace A2WASPDiscordBot_Windows_App
                 .Build();
         }
 
-        private static object FormatHeadcount(decimal headcountModifier)
+        private static object FormatHeadcountCorrectionPercentage(decimal headcountModifier)
         {
             int totalPlayers = (PlayerList.GetPlayerCountOnSide(Side.WEST) + PlayerList.GetPlayerCountOnSide(Side.EAST));
 
@@ -318,10 +318,10 @@ namespace A2WASPDiscordBot_Windows_App
             {
                 if (totalPlayers < 8)
                 {
-                    return 0.30;
+                    return 30;
                 }
 
-                return 0.15;
+                return 15;
             } else 
             {
                 return 0;
