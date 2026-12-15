@@ -296,8 +296,12 @@ namespace A2WASPDiscordBot_Windows_App
                 .WithDescription($"New joiners should pick {side}.\n")
                 .AddField(PlayerList.GetSideEmote(Side.WEST) + " BLUFOR", FormatTeam(sample.West), inline: true)
                 .AddField(PlayerList.GetSideEmote(Side.EAST) + " OPFOR", FormatTeam(sample.East), inline: true)
-                .AddField("\nBalance calculation\n",
-                    $"Effective skill correction: {FormatTeamAmountDecimal(sample.Adjustment, "None")} skill\n")
+                .AddField("\nEffective skill skill-minutes gap correction\n",
+                    $"{FormatTeamAmountDecimal(sample.Adjustment, "None")} skill\n")
+                .AddField("\nEffective skill player number correction\n",
+                    $"Current headcount modifier: **{FormatHeadcountCorrectionPercentage(sample.HeadcountModifier)} %**\n" +
+                    $"BLUFOR: **{PlayerList.GetSideEmote(Side.WEST) + " " + GetTeamEffectiveSkillBeforeSkillGapCorrection(sample, sample.West):0.#}**\n" +
+                    $"OPFOR: **{PlayerList.GetSideEmote(Side.EAST) + " " + GetTeamEffectiveSkillBeforeSkillGapCorrection(sample, sample.East):0.#}**\n")
                 .AddField("\nTeam player numbers balancing",
                     $"Current headcount modifier: **{FormatHeadcountCorrectionPercentage(sample.HeadcountModifier)} %**\n" +
                     $"Effective skill based on headcount: **{PlayerList.GetSideEmote(GetLeadingSide(sample)) + " " + (FormatLeadingTeam(sample).RawSkill * (1 + sample.HeadcountModifier)):0.#}**\n")
@@ -309,6 +313,38 @@ namespace A2WASPDiscordBot_Windows_App
                     $"Recommendation queued: **{(sample.RecommendationQueued ? "Yes" : "No")}**")
                 .WithFooter("Last updated at: " + updateTime)
                 .Build();
+        }
+
+        private static decimal GetTeamEffectiveSkillBeforeSkillGapCorrection(Sample sample, Team team)
+        {
+            if (FormatLeadingTeam(sample) == team)
+            {
+                if (team == sample.West)
+                {
+                    decimal LeadingTeamEffectiveSkill = sample.West.RawSkill * (1 + sample.HeadcountModifier);
+                    return LeadingTeamEffectiveSkill;
+                }
+                else
+                {
+                    {
+                        decimal LeadingTeamEffectiveSkill = sample.East.RawSkill * (1 + sample.HeadcountModifier);
+                        return LeadingTeamEffectiveSkill;
+                    }
+                }
+            }
+            else
+            {
+                if (team == sample.West)
+                {
+                    decimal LosingTeamEffectiveSkill = sample.West.RawSkill;
+                    return LosingTeamEffectiveSkill;
+                }
+                else
+                {
+                    decimal LosingTeamEffectiveSkill = sample.East.RawSkill;
+                    return LosingTeamEffectiveSkill;
+                }
+            }
         }
 
         private static Team FormatLeadingTeam(Sample sample)
