@@ -322,12 +322,14 @@ namespace A2WASPDiscordBot_Windows_App
                 if (team == sample.West)
                 {
                     decimal LeadingTeamEffectiveSkill = sample.West.RawSkill * (1 + sample.HeadcountModifier);
+                    LeadingTeamEffectiveSkill = Math.Round(LeadingTeamEffectiveSkill, 1, MidpointRounding.AwayFromZero);
                     return LeadingTeamEffectiveSkill;
                 }
                 else
                 {
                     {
                         decimal LeadingTeamEffectiveSkill = sample.East.RawSkill * (1 + sample.HeadcountModifier);
+                        LeadingTeamEffectiveSkill = Math.Round(LeadingTeamEffectiveSkill, 1, MidpointRounding.AwayFromZero);
                         return LeadingTeamEffectiveSkill;
                     }
                 }
@@ -337,11 +339,13 @@ namespace A2WASPDiscordBot_Windows_App
                 if (team == sample.West)
                 {
                     decimal LosingTeamEffectiveSkill = sample.West.RawSkill;
+                    LosingTeamEffectiveSkill = Math.Round(LosingTeamEffectiveSkill, 1, MidpointRounding.AwayFromZero);
                     return LosingTeamEffectiveSkill;
                 }
                 else
                 {
                     decimal LosingTeamEffectiveSkill = sample.East.RawSkill;
+                    LosingTeamEffectiveSkill = Math.Round(LosingTeamEffectiveSkill, 1, MidpointRounding.AwayFromZero);
                     return LosingTeamEffectiveSkill;
                 }
             }
