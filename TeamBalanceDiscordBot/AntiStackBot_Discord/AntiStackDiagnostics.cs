@@ -302,7 +302,7 @@ namespace A2WASPDiscordBot_Windows_App
                     $"Cumulative gap: {FormatTeamAmount(sample.Gap, "0")} skill-minutes overhead\n" +
                     $"Rate of change: {FormatGapRate(sample.Gap, sample.West.RawSkill - sample.East.RawSkill)} skill-minutes / min\n\n")
                 .AddField("\nTeam player numbers balancing",
-                    $"Current headcount modifier: **{FormatHeadcount(sample.HeadcountModifier)} %**\n")
+                    $"Current headcount modifier: **{FormatHeadcount(sample.HeadcountModifier*100)} %**\n")
                 .AddField("\nConfiguration parameters\n",
                     $"Skill-minute weight: **{sample.Weight*100:0.##} %**\n" +
                     $"Recommendation queued: **{(sample.RecommendationQueued ? "Yes" : "No")}**")
