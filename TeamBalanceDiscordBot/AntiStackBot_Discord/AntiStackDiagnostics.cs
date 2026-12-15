@@ -11,6 +11,7 @@ using System.Text;
 using System.Text.RegularExpressions;
 using System.Threading;
 using System.Threading.Tasks;
+using System.Xml.Schema;
 
 namespace A2WASPDiscordBot_Windows_App
 {
@@ -300,19 +301,38 @@ namespace A2WASPDiscordBot_Windows_App
                 .AddField("\nSkill-minute tracking\n",
                     $"Cumulative gap: {FormatTeamAmount(sample.Gap, "0")} skill-minutes overhead\n" +
                     $"Rate of change: {FormatGapRate(sample.Gap, sample.West.RawSkill - sample.East.RawSkill)} skill-minutes / min\n\n")
+                .AddField("\nTeam player numbers balancing",
+                    $"Current headcount modifier: **{FormatHeadcount(sample.HeadcountModifier)} %**\n")
                 .AddField("\nConfiguration parameters\n",
                     $"Skill-minute weight: **{sample.Weight*100:0.##} %**\n" +
-                    $"Headcount modifier: **{sample.HeadcountModifier*100:0.} %**\n" +
                     $"Recommendation queued: **{(sample.RecommendationQueued ? "Yes" : "No")}**")
-                .WithFooter(updateTime)
+                .WithFooter("Last updated at: " + updateTime)
                 .Build();
+        }
+
+        private static object FormatHeadcount(decimal headcountModifier)
+        {
+            int totalPlayers = (PlayerList.GetPlayerCountOnSide(Side.WEST) + PlayerList.GetPlayerCountOnSide(Side.EAST));
+
+            if (totalPlayers < 12)
+            {
+                if (totalPlayers < 8)
+                {
+                    return 0.30;
+                }
+
+                return 0.15;
+            } else 
+            {
+                return 0;
+            }
         }
 
         private static Embed BuildRosterEmbed(string roster, string updateTime)
         {
             var embed = new EmbedBuilder().WithTitle(RosterTitle).WithDescription(FormatRosterDescription(roster));
             if (roster != null)
-                embed.WithFooter(updateTime);
+                embed.WithFooter("Last updated at: " + updateTime);
             return embed.Build();
         }
 
