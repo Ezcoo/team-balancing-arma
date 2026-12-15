@@ -18,6 +18,7 @@ namespace A2WASPDiscordBot_Windows_App
     internal static class AntiStackDiagnostics
     {
         private const string ChannelSetting = "antiStackDiagnosticsChannel";
+        private const string WarningPostSetting = "antiStackPostWarnings";
         private const string PersistKey = "antistack_diagnostics";
         private const string Title = "ANTISTACK DIAGNOSTICS";
         private const string RosterKey = "antistack_player_skills";
@@ -80,6 +81,7 @@ namespace A2WASPDiscordBot_Windows_App
             ulong botId = client.CurrentUser.Id;
             var balance = new DiagnosticMessage();
             var roster = new DiagnosticMessage();
+            bool postWarnings = bool.TryParse(Environment.GetEnvironmentVariable(WarningPostSetting), out bool enabled) && enabled;
             var warningPost = new DiagnosticMessage();
             var warnings = new DiagnosticsWarnings();
             var warningHistory = new DiagnosticsWarningHistory(channel.Id);
@@ -100,11 +102,17 @@ namespace A2WASPDiscordBot_Windows_App
                 pendingDirectWarnings.RemoveAll(warning => now - warning.AddedAt >= TimeSpan.FromHours(48));
                 pendingDirectWarnings.AddRange(newWarnings.Select(warning => (now, warning)));
 
-                await UpdateMessageAsync(channel, botId, warningPost, WarningKey, WarningTitle, warningText,
-                    () => new EmbedBuilder().WithTitle(WarningTitle).WithDescription(warningText).WithColor(Color.Orange).Build());
-                if (pendingDirectWarnings.Count > 0 && warningPost.Message != null && warningPost.LastContent == warningText)
+                string messageUrl = null;
+                if (postWarnings)
                 {
-                    string messageUrl = $"https://discord.com/channels/{channel.Guild.Id}/{channel.Id}/{warningPost.Message.Id}";
+                    await UpdateMessageAsync(channel, botId, warningPost, WarningKey, WarningTitle, warningText,
+                        () => new EmbedBuilder().WithTitle(WarningTitle).WithDescription(warningText).WithColor(Color.Orange).Build());
+                    if (warningPost.Message != null && warningPost.LastContent == warningText)
+                        messageUrl = $"https://discord.com/channels/{channel.Guild.Id}/{channel.Id}/{warningPost.Message.Id}";
+                }
+
+                if (pendingDirectWarnings.Count > 0 && (!postWarnings || messageUrl != null))
+                {
                     await SendWarningDmAsync(client, pendingDirectWarnings.Select(warning => warning.Text).ToArray(), messageUrl, sample?.Roster);
                     pendingDirectWarnings.Clear();
                 }
@@ -130,7 +138,8 @@ namespace A2WASPDiscordBot_Windows_App
                 }
 
                 IMessageChannel dm = await user.CreateDMChannelAsync();
-                var warningEmbed = BuildWarningDm(warnings, messageUrl);
+                var warningEmbeds = BuildWarningDms(warnings, messageUrl).ToArray();
+                var warningEmbed = warningEmbeds[0];
                 var rosterEmbed = new EmbedBuilder().WithTitle(RosterTitle);
                 string rosterDescription = FormatRosterDescription(roster);
                 if (rosterDescription.Length <= EmbedBuilder.MaxDescriptionLength
@@ -144,6 +153,9 @@ namespace A2WASPDiscordBot_Windows_App
                     using var attachment = new MemoryStream(Encoding.UTF8.GetBytes($"# {RosterTitle}\n\n{rosterDescription}"));
                     await dm.SendFileAsync(attachment, "antistack-player-roster.md", embed: warningEmbed, allowedMentions: AllowedMentions.None);
                 }
+
+                foreach (var additionalEmbed in warningEmbeds.Skip(1))
+                    await dm.SendMessageAsync(embed: additionalEmbed, allowedMentions: AllowedMentions.None);
             }
             catch (Exception exception)
             {
@@ -151,21 +163,26 @@ namespace A2WASPDiscordBot_Windows_App
             }
         }
 
-        private static Embed BuildWarningDm(IReadOnlyList<string> warnings, string messageUrl)
+        private static IEnumerable<Embed> BuildWarningDms(IReadOnlyList<string> warnings, string messageUrl)
         {
-            var description = new StringBuilder($"[Open the diagnostics warnings message]({messageUrl})\n\n");
-            int included = 0;
+            var description = new StringBuilder();
+            if (messageUrl != null)
+                description.Append($"[Open the diagnostics warnings message]({messageUrl})\n\n");
+
             foreach (string warning in warnings)
             {
-                if (description.Length + warning.Length + 1 > 3900)
-                    break;
+                if (description.Length + warning.Length + 1 > EmbedBuilder.MaxDescriptionLength)
+                {
+                    yield return BuildEmbed();
+                    description.Clear();
+                }
                 description.Append(warning).Append('\n');
-                included++;
             }
-            if (included < warnings.Count)
-                description.Append($"\n{warnings.Count - included} additional warnings in the diagnostics message.");
 
-            return new EmbedBuilder().WithTitle("AntiStack warning")
+            if (description.Length > 0)
+                yield return BuildEmbed();
+
+            Embed BuildEmbed() => new EmbedBuilder().WithTitle("AntiStack warning")
                 .WithDescription(description.ToString().TrimEnd()).WithColor(Color.Orange).Build();
         }
 
