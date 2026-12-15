@@ -297,7 +297,7 @@ namespace A2WASPDiscordBot_Windows_App
                 .AddField(PlayerList.GetSideEmote(Side.WEST) + " BLUFOR", FormatTeam(sample.West), inline: true)
                 .AddField(PlayerList.GetSideEmote(Side.EAST) + " OPFOR", FormatTeam(sample.East), inline: true)
                 .AddField("\nActual (=effective) skill formula\n",
-                    $"Team raw skill  +  team skill-minutes gap correction  +  team player number correction = **Effective skill**")
+                    $"Team raw skill + team skill-minutes gap correction +\nteam player number correction = **Effective skill**")
                 .AddField("\nEffective skill skill-minutes gap correction\n",
                     $"{FormatTeamAmountDecimal(sample.Adjustment, "None")} skill\n")
                 .AddField("\nEffective skill player number correction\n",
