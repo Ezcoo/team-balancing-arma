@@ -321,11 +321,11 @@ namespace A2WASPDiscordBot_Windows_App
                 .AddField(PlayerList.GetSideEmote(Side.WEST) + " BLUFOR", FormatTeam(sample.West), inline: true)
                 .AddField(PlayerList.GetSideEmote(Side.EAST) + " OPFOR", FormatTeam(sample.East), inline: true)
                 .AddField("\nActual (=effective) skill formula\n",
-                    "Team raw skill \n× headcount multiplier \n+ skill-minutes gap correction \n= __Effective skill__")
+                    "_Team raw skill_ \n× _Headcount multiplier_ \n+ _Skill-minutes gap correction_ \n= __Effective skill__")
                 .AddField("\nHeadcount balancing\n",
                     $"Team skill multiplier per extra player: **{headcountRate:0.#%}**\n" +
-                    $"{PlayerList.GetSideEmote(Side.WEST)}: {FormatHeadcountCorrection(sample.West, westHeadcountBonus)}\n" +
-                    $"{PlayerList.GetSideEmote(Side.EAST)}: {FormatHeadcountCorrection(sample.East, eastHeadcountBonus)}")
+                    $"{PlayerList.GetSideEmote(Side.WEST)} {FormatHeadcountCorrection(sample.West, westHeadcountBonus)}\n" +
+                    $"{PlayerList.GetSideEmote(Side.EAST)} {FormatHeadcountCorrection(sample.East, eastHeadcountBonus)}")
                 .AddField("\nSkill-minutes gap correction\n",
                     $"{FormatTeamAmountDecimal(sample.Adjustment, "None")} skill\n")
                 .AddField("\nSkill-minutes gap tracking\n",
