@@ -300,7 +300,7 @@ namespace A2WASPDiscordBot_Windows_App
                     $"Effective skill correction: {FormatTeamAmountDecimal(sample.Adjustment, "None")} skill\n")
                 .AddField("\nTeam player numbers balancing",
                     $"Current headcount modifier: **{FormatHeadcountCorrectionPercentage(sample.HeadcountModifier)} %**\n" +
-                    $"Effective skill based on headcount: **{FormatHeadcountCorrectionPercentage(sample.HeadcountModifier) * PlayerList.GetTotalPlayerCount()} %**\n")
+                    $"Effective skill based on headcount: **{FormatHeadcountCorrectionPercentage(sample.HeadcountModifier) * (Math.Abs(PlayerList.GetPlayerCountOnSide(Side.WEST) - PlayerList.GetPlayerCountOnSide(Side.EAST)))} **\n")
                 .AddField("\nSkill-minute tracking\n",
                     $"Cumulative gap: {FormatTeamAmount(sample.Gap, "0")} skill-minutes overhead\n" +
                     $"Rate of change: {FormatGapRate(sample.Gap, sample.West.RawSkill - sample.East.RawSkill)} skill-minutes / min\n\n")
