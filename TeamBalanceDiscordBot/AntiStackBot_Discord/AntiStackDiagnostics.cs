@@ -317,16 +317,16 @@ namespace A2WASPDiscordBot_Windows_App
                     $"Team raw skill + team skill-minutes gap correction +\nteam player number correction = **Effective skill**")
                 .AddField("\nEffective skill skill-minutes gap correction\n",
                     $"{FormatTeamAmountDecimal(sample.Adjustment, "None")} skill\n")
+                .AddField("\nSkill-minute tracking\n",
+                    $"Cumulative gap: {FormatTeamAmount(sample.Gap, "0")} skill-minutes overhead\n" +
+                    $"Rate of change: {FormatGapRate(sample.Gap, sample.West.RawSkill - sample.East.RawSkill)} skill-minutes / min\n\n")
                 .AddField("\nEffective skill player number correction\n",
                     $"Current headcount modifier: **{FormatHeadcountCorrectionPercentage(sample.HeadcountModifier)} %**\n" +
                     $"BLUFOR: **{PlayerList.GetSideEmote(Side.WEST) + " +" + Math.Round((GetTeamEffectiveSkillBeforeSkillGapCorrection(sample, sample.West) - sample.West.RawSkill), 1 , MidpointRounding.AwayFromZero)}** skill\n" +
                     $"OPFOR: **{PlayerList.GetSideEmote(Side.EAST) + " +" + Math.Round((GetTeamEffectiveSkillBeforeSkillGapCorrection(sample, sample.East) - sample.East.RawSkill), 1, MidpointRounding.AwayFromZero)}** skill\n")
                 .AddField("\nTeam player numbers balancing",
                     $"Current headcount modifier: **{FormatHeadcountCorrectionPercentage(sample.HeadcountModifier)} %**\n" +
-                    $"Effective skill based on headcount: **{PlayerList.GetSideEmote(GetLeadingSide(sample)) + " " + Math.Round((FormatLeadingTeam(sample).RawSkill * (1 + sample.HeadcountModifier)), 1, MidpointRounding.AwayFromZero)}** skill\n")
-                .AddField("\nSkill-minute tracking\n",
-                    $"Cumulative gap: {FormatTeamAmount(sample.Gap, "0")} skill-minutes overhead\n" +
-                    $"Rate of change: {FormatGapRate(sample.Gap, sample.West.RawSkill - sample.East.RawSkill)} skill-minutes / min\n\n")
+                    $"Effective skill based on headcount: **{PlayerList.GetSideEmote(GetLeadingSide(sample)) + " +" + Math.Round((FormatLeadingTeam(sample).RawSkill * (1 + sample.HeadcountModifier)), 1, MidpointRounding.AwayFromZero)}** skill\n")
                 .AddField("\nConfiguration parameters\n",
                     $"Skill-minute weight: **{sample.Weight*100:0.} %**\n" +
                     $"Recommendation queued: **{(sample.RecommendationQueued ? "Yes" : "No")}**")
