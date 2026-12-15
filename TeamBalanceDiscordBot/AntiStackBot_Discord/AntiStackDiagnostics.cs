@@ -301,7 +301,7 @@ namespace A2WASPDiscordBot_Windows_App
                 .AddField("\nEffective skill player number correction\n",
                     $"Current headcount modifier: **{FormatHeadcountCorrectionPercentage(sample.HeadcountModifier)} %**\n" +
                     $"BLUFOR: **{PlayerList.GetSideEmote(Side.WEST) + " +" + (GetTeamEffectiveSkillBeforeSkillGapCorrection(sample, sample.West) - sample.West.RawSkill):0.#}**\n" +
-                    $"OPFOR: **{PlayerList.GetSideEmote(Side.EAST) + " +" + (GetTeamEffectiveSkillBeforeSkillGapCorrection(sample, sample.East) - sample.East.RawSkill):0.#}**\n"
+                    $"OPFOR: **{PlayerList.GetSideEmote(Side.EAST) + " +" + (GetTeamEffectiveSkillBeforeSkillGapCorrection(sample, sample.East) - sample.East.RawSkill):0.#}**\n")
                 .AddField("\nTeam player numbers balancing",
                     $"Current headcount modifier: **{FormatHeadcountCorrectionPercentage(sample.HeadcountModifier)} %**\n" +
                     $"Effective skill based on headcount: **{PlayerList.GetSideEmote(GetLeadingSide(sample)) + " " + Math.Round((FormatLeadingTeam(sample).RawSkill * (1 + sample.HeadcountModifier)), 1, MidpointRounding.AwayFromZero)}**\n")
