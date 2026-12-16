@@ -347,8 +347,8 @@ namespace A2WASPDiscordBot_Windows_App
                 .AddField("\nSkill-minutes gap total effect\n",
                     $"{FormatTeamAmountDecimal(sample.Adjustment, "None")} skill\n" +
                     $"{FormatSkillCorrectionRate(sample.Gap, westMinusEastRate * sample.Weight)}")
-                .AddField("\nSkill-minutes gap tracking\n",
-                    $"{FormatTeamAmount(sample.Gap, "0")} skill-minutes total gap\n" +
+                .AddField("\nSkill-minutes surplus tracking\n",
+                    $"{FormatTeamAmount(sample.Gap, "0")} skill-minutes total surplus\n" +
                     $"{FormatGapRate(sample.Gap, westMinusEastRate)} skill-minutes / min\n")
                 .AddField("\nConfiguration parameters\n",
                     $"Skill-minute weight: **{sample.Weight*100:0.} %**\n" +
