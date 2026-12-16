@@ -344,7 +344,7 @@ namespace A2WASPDiscordBot_Windows_App
                 .AddField("\nHeadcount balancing\n",
                     $"Team skill multiplier per extra player: **{headcountRate:0.#%}**\n" +
                     headcountCorrection)
-                .AddField("\nSkill-minutes gap total effect\n",
+                .AddField("\nSkill-minutes surplus total effect\n",
                     $"{FormatTeamAmountDecimal(sample.Adjustment, "None")} skill\n" +
                     $"{FormatSkillCorrectionRate(sample.Gap, westMinusEastRate * sample.Weight)}")
                 .AddField("\nSkill-minutes surplus tracking\n",
