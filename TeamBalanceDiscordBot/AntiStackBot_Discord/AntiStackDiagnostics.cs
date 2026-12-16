@@ -77,14 +77,16 @@ namespace A2WASPDiscordBot_Windows_App
             var previousChannel = previousChannelId != 0 && previousChannelId != channel.Id
                 ? client.GetChannel(previousChannelId) as SocketTextChannel : null;
             var pendingDirectWarnings = new List<(DateTimeOffset AddedAt, string Text)>();
+            var skillSamples = new Queue<(DateTimeOffset SampledAt, decimal West, decimal East)>();
             DateTimeOffset nextCleanup = DateTimeOffset.UtcNow;
             while (true)
             {
                 Sample sample = ReadSample();
+                var skillRates = GetTeamSkillRates(sample, skillSamples);
                 DateTimeOffset now = DateTimeOffset.UtcNow;
                 string updateTime = sample == null ? "" : FormatUpdateTime(sample.SampledAt);
                 await UpdateMessageAsync(channel, botId, Volatile.Read(ref statusMessageId), balance, PersistKey, Title,
-                    sample == null ? "" : $"{sample.SampledAt:O}", () => BuildEmbed(sample, updateTime));
+                    sample == null ? "" : $"{sample.SampledAt:O}", () => BuildEmbed(sample, updateTime, skillRates));
                 if (balance.Message != null)
                 {
                     await UpdateMessageAsync(channel, botId, balance.Message.Id, roster, RosterKey, RosterTitle,
@@ -310,7 +312,37 @@ namespace A2WASPDiscordBot_Windows_App
             return TimeZoneInfo.ConvertTime(sampledAt, FooterTimeZone).ToString("HH:mm:ss", CultureInfo.InvariantCulture);
         }
 
-        private static Embed BuildEmbed(Sample sample, string updateTime)
+        private static (decimal West, decimal East)? GetTeamSkillRates(Sample sample,
+            Queue<(DateTimeOffset SampledAt, decimal West, decimal East)> skillSamples)
+        {
+            if (sample == null)
+            {
+                skillSamples.Clear();
+                return null;
+            }
+
+            if (skillSamples.Count > 0)
+            {
+                DateTimeOffset latest = skillSamples.Last().SampledAt;
+                if (sample.SampledAt < latest || sample.SampledAt - latest > TimeSpan.FromMinutes(1))
+                    skillSamples.Clear();
+            }
+            if (skillSamples.Count == 0 || skillSamples.Last().SampledAt < sample.SampledAt)
+                skillSamples.Enqueue((sample.SampledAt, sample.West.RawSkill, sample.East.RawSkill));
+
+            while (sample.SampledAt - skillSamples.Peek().SampledAt > TimeSpan.FromMinutes(1))
+                skillSamples.Dequeue();
+
+            var baseline = skillSamples.Peek();
+            decimal elapsedSeconds = (decimal)(sample.SampledAt - baseline.SampledAt).TotalSeconds;
+            if (elapsedSeconds == 0)
+                return null;
+
+            return ((sample.West.RawSkill - baseline.West) * 60 / elapsedSeconds,
+                (sample.East.RawSkill - baseline.East) * 60 / elapsedSeconds);
+        }
+
+        private static Embed BuildEmbed(Sample sample, string updateTime, (decimal West, decimal East)? skillRates)
         {
             var embed = new EmbedBuilder().WithTitle(Title);
             if (sample == null)
@@ -340,20 +372,34 @@ namespace A2WASPDiscordBot_Windows_App
                 .AddField(PlayerList.GetSideEmote(Side.WEST) + " BLUFOR", FormatTeam(sample.West), inline: true)
                 .AddField(PlayerList.GetSideEmote(Side.EAST) + " OPFOR", FormatTeam(sample.East), inline: true)
                 .AddField("\nActual (=effective) skill formula\n",
-                    "_Team raw skill_ \n× _Headcount multiplier_ \n+ _Skill-minutes gap correction_ \n= __Effective skill__")
+                    "_Team raw skill_ \n× _Headcount multiplier_ \n+ _Skill-minutes gap total correction_ \n= __Effective skill__")
                 .AddField("\nHeadcount balancing\n",
                     $"Team skill multiplier per extra player: **{headcountRate:0.#%}**\n" +
                     headcountCorrection)
-                .AddField("\nSkill-minutes gap correction\n",
+                .AddField("\nSkill-minutes gap total correction\n",
                     $"{FormatTeamAmountDecimal(sample.Adjustment, "None")} skill\n")
                 .AddField("\nSkill-minutes gap tracking\n",
                     $"Rate of change: {FormatGapRate(sample.Gap, sample.West.RawSkill - sample.East.RawSkill)} skill-minutes / min\n" +
-                    $"Total gap: {FormatTeamAmount(sample.Gap, "0")} skill-minutes overhead\n")
+                    $"Total gap: {FormatTeamAmount(sample.Gap, "0")} skill-minutes overhead\n" +
+                    $"Rate of team skill change: {FormatLeadingTeamSkillRate(sample.Gap, skillRates)}")
                 .AddField("\nConfiguration parameters\n",
                     $"Skill-minute weight: **{sample.Weight*100:0.} %**\n" +
                     $"Recommendation queued: **{(sample.RecommendationQueued ? "Yes" : "No")}**")
                 .WithFooter("Last updated at: " + updateTime)
                 .Build();
+        }
+
+        private static string FormatLeadingTeamSkillRate(decimal gap, (decimal West, decimal East)? rates)
+        {
+            if (gap == 0)
+                return "Cumulative gap is tied.";
+            if (!rates.HasValue)
+                return "Waiting for another sample.";
+
+            Side leader = gap > 0 ? Side.WEST : Side.EAST;
+            decimal leaderRate = leader == Side.WEST ? rates.Value.West : rates.Value.East;
+            string rate = leaderRate.ToString("+0.#;-0.#;+0", CultureInfo.GetCultureInfo("fi-FI"));
+            return $"{PlayerList.GetSideEmote(leader)} **{rate}** skill / min";
         }
 
         private static string FormatHeadcountCorrection(Team team, decimal bonus) =>
