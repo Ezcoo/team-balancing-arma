@@ -333,8 +333,10 @@ namespace A2WASPDiscordBot_Windows_App
             {
                 Side largerSide = playerDifference > 0 ? Side.WEST : Side.EAST;
                 Team largerTeam = playerDifference > 0 ? sample.West : sample.East;
-                decimal bonus = Math.Abs(playerDifference) * headcountRate;
-                headcountCorrection = $"{PlayerList.GetSideEmote(largerSide)} {FormatHeadcountCorrection(largerTeam, bonus)}";
+                int extraPlayers = Math.Abs(playerDifference);
+                decimal bonus = extraPlayers * headcountRate;
+                string playerLabel = extraPlayers == 1 ? "player" : "players";
+                headcountCorrection = $"{PlayerList.GetSideEmote(largerSide)} {FormatHeadcountCorrection(largerTeam, bonus)} ({extraPlayers} extra {playerLabel})";
             }
 
             return embed
