@@ -342,7 +342,7 @@ namespace A2WASPDiscordBot_Windows_App
                     $"{FormatTeamAmountDecimal(sample.Adjustment, "None")} skill\n" +
                     $"{FormatSkillCorrectionRate(sample.Gap, westMinusEastRate * sample.Weight)}")
                 .AddField("\nSkill-minutes gap tracking\n",
-                    $"{FormatGapRate(sample.Gap, westMinusEastRate)} skill-minutes / min rate of change\n" +
+                    $"{FormatGapRate(sample.Gap, westMinusEastRate)} skill-minutes / min\n" +
                     $"{FormatTeamAmount(sample.Gap, "0")} skill-minutes total gap\n")
                 .AddField("\nConfiguration parameters\n",
                     $"Skill-minute weight: **{sample.Weight*100:0.} %**\n" +
@@ -368,7 +368,7 @@ namespace A2WASPDiscordBot_Windows_App
 
             Side leader = gap > 0 ? Side.WEST : Side.EAST;
             decimal leaderRate = leader == Side.WEST ? westMinusEastRate : -westMinusEastRate;
-            string rate = leaderRate.ToString("+0.#;-0.#;+0", CultureInfo.GetCultureInfo("fi-FI"));
+            string rate = leaderRate.ToString("+0.#;-0.#;0", CultureInfo.GetCultureInfo("fi-FI"));
             return $"{PlayerList.GetSideEmote(leader)} Δ **{rate}** skill / min";
         }
 
