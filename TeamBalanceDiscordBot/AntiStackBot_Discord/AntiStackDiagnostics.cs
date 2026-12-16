@@ -26,8 +26,6 @@ namespace A2WASPDiscordBot_Windows_App
         private const string WarningKey = "antistack_warnings";
         private const string WarningTitle = "ANTISTACK WARNINGS";
         private const ulong WarningRecipientId = 106336240990707712UL;
-        private static readonly TimeZoneInfo FooterTimeZone = TimeZoneInfo.FindSystemTimeZoneById(
-            OperatingSystem.IsWindows() ? "FLE Standard Time" : "Europe/Helsinki");
         private static int running;
         private static ulong statusMessageId;
 
@@ -82,13 +80,12 @@ namespace A2WASPDiscordBot_Windows_App
             {
                 Sample sample = ReadSample();
                 DateTimeOffset now = DateTimeOffset.UtcNow;
-                string updateTime = sample == null ? "" : FormatUpdateTime(sample.SampledAt);
                 await UpdateMessageAsync(channel, botId, Volatile.Read(ref statusMessageId), balance, PersistKey, Title,
-                    sample == null ? "" : $"{sample.SampledAt:O}", () => BuildEmbed(sample, updateTime));
+                    sample == null ? "" : $"{sample.SampledAt:O}", () => BuildEmbed(sample));
                 if (balance.Message != null)
                 {
                     await UpdateMessageAsync(channel, botId, balance.Message.Id, roster, RosterKey, RosterTitle,
-                        sample?.Roster == null ? "" : $"{sample.Roster}|{updateTime}", () => BuildRosterEmbed(sample?.Roster, updateTime));
+                        sample?.Roster == null ? "" : $"{sample.SampledAt:O}|{sample.Roster}", () => BuildRosterEmbed(sample));
                 }
                 string[] newWarnings = warnings.Observe(sample?.SampledAt, sample?.Roster, now,
                     sample == null ? null : (sample.West.RawSkill, sample.East.RawSkill));
@@ -305,12 +302,7 @@ namespace A2WASPDiscordBot_Windows_App
             }
         }
 
-        private static string FormatUpdateTime(DateTimeOffset sampledAt)
-        {
-            return TimeZoneInfo.ConvertTime(sampledAt, FooterTimeZone).ToString("HH:mm:ss", CultureInfo.InvariantCulture);
-        }
-
-        private static Embed BuildEmbed(Sample sample, string updateTime)
+        private static Embed BuildEmbed(Sample sample)
         {
             var embed = new EmbedBuilder().WithTitle(Title);
             if (sample == null)
@@ -354,7 +346,7 @@ namespace A2WASPDiscordBot_Windows_App
                 .AddField("\nConfiguration parameters\n",
                     $"Skill-minute weight: **{sample.Weight*100:0.} %**\n" +
                     $"Recommendation queued: **{(sample.RecommendationQueued ? "Yes" : "No")}**")
-                .WithFooter("Last updated at: " + updateTime)
+                .WithTimestamp(sample.SampledAt)
                 .Build();
         }
 
@@ -372,11 +364,11 @@ namespace A2WASPDiscordBot_Windows_App
         private static string FormatHeadcountCorrection(Team team, decimal bonus) =>
             $"**{team.RawSkill * bonus:+0.#;-0.#;+0}** skill";
 
-        private static Embed BuildRosterEmbed(string roster, string updateTime)
+        private static Embed BuildRosterEmbed(Sample sample)
         {
-            var embed = new EmbedBuilder().WithTitle(RosterTitle).WithDescription(FormatRosterDescription(roster));
-            if (roster != null)
-                embed.WithFooter("Last updated at: " + updateTime);
+            var embed = new EmbedBuilder().WithTitle(RosterTitle).WithDescription(FormatRosterDescription(sample?.Roster));
+            if (sample?.Roster != null)
+                embed.WithTimestamp(sample.SampledAt);
             return embed.Build();
         }
 
