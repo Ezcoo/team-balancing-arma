@@ -343,9 +343,9 @@ namespace A2WASPDiscordBot_Windows_App
                 .WithDescription($"New joiners should pick {side}.\n")
                 .AddField(PlayerList.GetSideEmote(Side.WEST) + " BLUFOR", FormatTeam(sample.West), inline: true)
                 .AddField(PlayerList.GetSideEmote(Side.EAST) + " OPFOR", FormatTeam(sample.East), inline: true)
-                .AddField("\nTeam player numbers' total effect to skill\n",
+                .AddField("\nTeam player numbers' total effect on skill\n",
                     $"{headcountCorrection}")
-                .AddField("\nSkill-minutes surplus's total effect to skill\n",
+                .AddField("\nSkill-minutes surplus's total effect on skill\n",
                     $"{FormatTeamAmountDecimal(sample.Adjustment, "None")} skill\n" +
                     $"{FormatSkillCorrectionRate(sample.Gap, westMinusEastRate * sample.Weight)}")
                 .AddField("\nSkill-minutes tracking\n",
