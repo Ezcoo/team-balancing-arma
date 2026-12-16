@@ -342,8 +342,7 @@ namespace A2WASPDiscordBot_Windows_App
                 .AddField(PlayerList.GetSideEmote(Side.WEST) + " BLUFOR", FormatTeam(sample.West), inline: true)
                 .AddField(PlayerList.GetSideEmote(Side.EAST) + " OPFOR", FormatTeam(sample.East), inline: true)
                 .AddField("\nTeam player numbers' total effect to skill\n",
-                    $"Team skill multiplier per extra player: **{headcountRate:0.#%}**\n" +
-                    headcountCorrection)
+                    $"{headcountCorrection}")
                 .AddField("\nSkill-minutes surplus's total effect to skill\n",
                     $"{FormatTeamAmountDecimal(sample.Adjustment, "None")} skill\n" +
                     $"{FormatSkillCorrectionRate(sample.Gap, westMinusEastRate * sample.Weight)}")
@@ -351,6 +350,7 @@ namespace A2WASPDiscordBot_Windows_App
                     $"{FormatTeamAmount(sample.Gap, "0")} skill-minutes total surplus\n" +
                     $"{FormatGapRate(sample.Gap, westMinusEastRate)} skill-minutes / min\n")
                 .AddField("\nConfiguration parameters\n",
+                    $"Team skill multiplier per extra player: **{headcountRate:0.#%}**\n" +
                     $"Skill-minute weight: **{sample.Weight*100:0.} %**\n" +
                     $"Recommendation queued: **{(sample.RecommendationQueued ? "Yes" : "No")}**")
                 .AddField("Updated",
