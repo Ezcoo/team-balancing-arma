@@ -37,7 +37,8 @@ namespace A2WASPDiscordBot_Windows_App
         private sealed class DiagnosticMessage
         {
             public IUserMessage Message { get; set; }
-            public string LastContent { get; set; }
+            public object LastContent { get; set; }
+            public DateTimeOffset? LastSampledAt { get; set; }
         }
 
         public static void Start(DiscordSocketClient client, SocketTextChannel channel, ulong statusId)
@@ -86,11 +87,14 @@ namespace A2WASPDiscordBot_Windows_App
                 if (refreshDebugPosts)
                 {
                     await UpdateMessageAsync(channel, botId, Volatile.Read(ref statusMessageId), balance, PersistKey, Title,
-                        sample == null ? "" : $"{sample.SampledAt:O}", () => BuildEmbed(sample));
+                        sample == null ? "" : sample with { SampledAt = default, Roster = null },
+                        () => BuildEmbed(sample), sample?.SampledAt);
                     if (balance.Message != null)
                     {
+                        string rosterDescription = FormatRosterDescription(sample?.Roster);
                         await UpdateMessageAsync(channel, botId, balance.Message.Id, roster, RosterKey, RosterTitle,
-                            sample?.Roster == null ? "" : $"{sample.SampledAt:O}|{sample.Roster}", () => BuildRosterEmbed(sample));
+                            rosterDescription, () => BuildRosterEmbed(sample, rosterDescription),
+                            sample?.Roster == null ? null : sample.SampledAt);
                     }
                 }
                 string[] newWarnings = warnings.Observe(sample?.SampledAt, sample?.Roster, now,
@@ -104,7 +108,7 @@ namespace A2WASPDiscordBot_Windows_App
                 {
                     await UpdateMessageAsync(channel, botId, roster.Message.Id, warningPost, WarningKey, WarningTitle, warningText,
                         () => new EmbedBuilder().WithTitle(WarningTitle).WithDescription(warningText).WithColor(Color.Orange).Build());
-                    if (warningPost.Message != null && warningPost.LastContent == warningText)
+                    if (warningPost.Message != null && Equals(warningPost.LastContent, warningText))
                         messageUrl = $"https://discord.com/channels/{channel.Guild.Id}/{channel.Id}/{warningPost.Message.Id}";
                 }
 
@@ -196,7 +200,7 @@ namespace A2WASPDiscordBot_Windows_App
         }
 
         private static async Task UpdateMessageAsync(SocketTextChannel channel, ulong botId, ulong afterMessageId, DiagnosticMessage post,
-            string key, string title, string content, Func<Embed> render)
+            string key, string title, object content, Func<Embed> render, DateTimeOffset? sampledAt = null)
         {
             try
             {
@@ -210,13 +214,17 @@ namespace A2WASPDiscordBot_Windows_App
                         post.Message = await channel.SendMessageAsync(embed: render(), allowedMentions: AllowedMentions.None);
                         PersistedMessageLookup.Save(key, channel.Id, post.Message.Id);
                         post.LastContent = content;
+                        post.LastSampledAt = sampledAt;
                     }
                 }
 
-                if (post.LastContent != content)
+                bool refreshTimestamp = sampledAt.HasValue && (!post.LastSampledAt.HasValue ||
+                    sampledAt.Value - post.LastSampledAt.Value >= TimeSpan.FromMinutes(1));
+                if (!Equals(post.LastContent, content) || refreshTimestamp)
                 {
-                    await post.Message.ModifyAsync(change => change.Embed = render());
+                    await DiscordMessageEdits.UpdateEmbedAsync(post.Message, render());
                     post.LastContent = content;
+                    post.LastSampledAt = sampledAt;
                 }
             }
             catch (HttpException exception) when (exception.DiscordCode == DiscordErrorCode.UnknownMessage)
@@ -369,9 +377,9 @@ namespace A2WASPDiscordBot_Windows_App
         private static string FormatHeadcountCorrection(Team team, decimal bonus) =>
             $"**{team.RawSkill * bonus:+0.#;-0.#;+0}** skill";
 
-        private static Embed BuildRosterEmbed(Sample sample)
+        private static Embed BuildRosterEmbed(Sample sample, string description)
         {
-            var embed = new EmbedBuilder().WithTitle(RosterTitle).WithDescription(FormatRosterDescription(sample?.Roster));
+            var embed = new EmbedBuilder().WithTitle(RosterTitle).WithDescription(description);
             if (sample?.Roster != null)
             {
                 embed.AddField("Updated", $"This status was updated {GetRelativeTime(sample.SampledAt)}")

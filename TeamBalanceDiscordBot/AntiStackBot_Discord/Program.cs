@@ -14,6 +14,7 @@ namespace A2WASPDiscordBot_Windows_App
         private static DiscordSocketClient _client;
         private static EmbedBuilder _embedBuilder;
         private static int statusLoopRunning;
+        private const string MatchStartingText = "\n**A new match is currently starting!**";
 
         public static Task Main(string[] args) => new Program().MainAsync();
 
@@ -108,6 +109,8 @@ namespace A2WASPDiscordBot_Windows_App
             }
 
             IUserMessage statusMessage = null;
+            string lastStatusContent = null;
+            DateTimeOffset nextStatusTimestampRefresh = DateTimeOffset.MinValue;
 
             while (true)
             {
@@ -117,18 +120,27 @@ namespace A2WASPDiscordBot_Windows_App
                     if (statusMessage == null)
                     {
                         statusMessage = await GetOrCreateStatusMessageAsync(channel, HistorySearchLimit);
+                        lastStatusContent = null;
                     }
 
                     if (channel is SocketTextChannel textChannel)
                         AntiStackDiagnostics.Start(_client, textChannel, statusMessage.Id);
 
-                    _embedBuilder
-                        .WithFooter(footer => footer.Text = "Thank you for balancing the teams! Good luck – and have fun! :)")
-                        .WithTitle("TEAM BALANCE")
-                        .WithDescription(GetMessage())
-                        .WithCurrentTimestamp();
+                    string statusContent = GetMessage(includeUpdated: false);
+                    DateTimeOffset now = DateTimeOffset.UtcNow;
+                    if (statusContent != lastStatusContent || now >= nextStatusTimestampRefresh)
+                    {
+                        var statusEmbed = _embedBuilder
+                            .WithFooter(footer => footer.Text = "Thank you for balancing the teams! Good luck – and have fun! :)")
+                            .WithTitle("TEAM BALANCE")
+                            .WithDescription(WithStatusUpdateTime(statusContent, now))
+                            .WithTimestamp(now)
+                            .Build();
 
-                    await statusMessage.ModifyAsync(m => m.Embed = _embedBuilder.Build());
+                        await DiscordMessageEdits.UpdateEmbedAsync(statusMessage, statusEmbed);
+                        lastStatusContent = statusContent;
+                        nextStatusTimestampRefresh = now.AddMinutes(1);
+                    }
 
                     int totalPlayers = PlayerList.GetTotalPlayerCount();
                     await ThresholdNotifier.CheckAndNotifyAsync(notifyChannel, totalPlayers);
@@ -256,21 +268,18 @@ namespace A2WASPDiscordBot_Windows_App
                     .WithDescription(GetMessage());
                 //.WithTimestamp();
 
-                await originalMessage.ModifyAsync(message =>
-                {
-                    message.Embed = _embedBuilder.Build();
-                });
+                await DiscordMessageEdits.UpdateEmbedAsync(originalMessage, _embedBuilder.Build());
             }
         }
 
-        private static string GetMessage()
+        private static string GetMessage(bool includeUpdated = true)
         {
             string message = "";
 
             string currentMap = Match.GetMap();
             if (currentMap == "None")
             {
-                message = "\n**A new match is currently starting!**";
+                message = MatchStartingText;
             }
             else
             {
@@ -295,9 +304,6 @@ namespace A2WASPDiscordBot_Windows_App
                     }
                 }
 
-                long currentTime = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
-                string relativeTime = $"<t:{currentTime}:R>";
-
                 message +=
                     "\n\nPlayers ingame: "
                     + "**"
@@ -319,12 +325,17 @@ namespace A2WASPDiscordBot_Windows_App
                    + currentMap + " :desert:"
                    + "**";
                 }
-                message += "\n\n"
-                    + "This status was updated: " + relativeTime
-                    + "\n";
             }
 
-            return message;
+            return includeUpdated ? WithStatusUpdateTime(message, DateTimeOffset.UtcNow) : message;
+        }
+
+        private static string WithStatusUpdateTime(string content, DateTimeOffset updatedAt)
+        {
+            if (content == MatchStartingText)
+                return content;
+
+            return $"{content}\n\nThis status was updated: <t:{updatedAt.ToUnixTimeSeconds()}:R>\n";
         }
     }
 }
