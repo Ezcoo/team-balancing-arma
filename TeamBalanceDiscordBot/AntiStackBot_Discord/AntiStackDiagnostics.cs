@@ -76,15 +76,15 @@ namespace A2WASPDiscordBot_Windows_App
             var previousChannel = previousChannelId != 0 && previousChannelId != channel.Id
                 ? client.GetChannel(previousChannelId) as SocketTextChannel : null;
             var pendingDirectWarnings = new List<(DateTimeOffset AddedAt, string Text)>();
-            DateTimeOffset nextCleanup = DateTimeOffset.UtcNow;
-            DateTimeOffset nextDebugRefresh = nextCleanup;
-            while (true)
+            using var pollTimer = new PeriodicTimer(TimeSpan.FromSeconds(5));
+            bool refreshDebugPosts = true;
+            do
             {
                 Sample sample = ReadSample();
                 DateTimeOffset now = DateTimeOffset.UtcNow;
-                if (now >= nextDebugRefresh)
+                // Refresh the posts each second poll without adding the request time to the interval.
+                if (refreshDebugPosts)
                 {
-                    nextDebugRefresh = now.AddSeconds(10);
                     await UpdateMessageAsync(channel, botId, Volatile.Read(ref statusMessageId), balance, PersistKey, Title,
                         sample == null ? "" : $"{sample.SampledAt:O}", () => BuildEmbed(sample));
                     if (balance.Message != null)
@@ -130,13 +130,8 @@ namespace A2WASPDiscordBot_Windows_App
                     }
                     previousChannel = null;
                 }
-                if (DateTimeOffset.UtcNow >= nextCleanup)
-                {
-                    await NotificationMessageCleanup.SweepAsync();
-                    nextCleanup = DateTimeOffset.UtcNow.AddSeconds(30);
-                }
-                await Task.Delay(TimeSpan.FromSeconds(5));
-            }
+                refreshDebugPosts = !refreshDebugPosts;
+            } while (await pollTimer.WaitForNextTickAsync());
         }
 
         private static async Task SendWarningDmAsync(DiscordSocketClient client, IReadOnlyList<string> warnings,
