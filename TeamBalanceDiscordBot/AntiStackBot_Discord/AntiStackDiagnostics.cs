@@ -333,8 +333,6 @@ namespace A2WASPDiscordBot_Windows_App
                 .WithDescription($"New joiners should pick {side}.\n")
                 .AddField(PlayerList.GetSideEmote(Side.WEST) + " BLUFOR", FormatTeam(sample.West), inline: true)
                 .AddField(PlayerList.GetSideEmote(Side.EAST) + " OPFOR", FormatTeam(sample.East), inline: true)
-                .AddField("\nActual (=effective) skill formula\n",
-                    "_Team raw skill_ \n× _Headcount multiplier_ \n+ _Skill-minutes gap total correction_ \n= __Effective skill__")
                 .AddField("\nHeadcount balancing\n",
                     $"Team skill multiplier per extra player: **{headcountRate:0.#%}**\n" +
                     headcountCorrection)
@@ -348,7 +346,7 @@ namespace A2WASPDiscordBot_Windows_App
                     $"Skill-minute weight: **{sample.Weight*100:0.} %**\n" +
                     $"Recommendation queued: **{(sample.RecommendationQueued ? "Yes" : "No")}**")
                 .AddField("Updated",
-                $"This status was updated {GetRelativeTime()}")
+                    $"This status was updated {GetRelativeTime()}")
                 .WithTimestamp(sample.SampledAt)
                 .Build();
         }
