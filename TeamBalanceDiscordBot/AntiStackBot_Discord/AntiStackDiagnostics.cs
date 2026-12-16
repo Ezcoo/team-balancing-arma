@@ -77,16 +77,21 @@ namespace A2WASPDiscordBot_Windows_App
                 ? client.GetChannel(previousChannelId) as SocketTextChannel : null;
             var pendingDirectWarnings = new List<(DateTimeOffset AddedAt, string Text)>();
             DateTimeOffset nextCleanup = DateTimeOffset.UtcNow;
+            DateTimeOffset nextDebugRefresh = nextCleanup;
             while (true)
             {
                 Sample sample = ReadSample();
                 DateTimeOffset now = DateTimeOffset.UtcNow;
-                await UpdateMessageAsync(channel, botId, Volatile.Read(ref statusMessageId), balance, PersistKey, Title,
-                    sample == null ? "" : $"{sample.SampledAt:O}", () => BuildEmbed(sample));
-                if (balance.Message != null)
+                if (now >= nextDebugRefresh)
                 {
-                    await UpdateMessageAsync(channel, botId, balance.Message.Id, roster, RosterKey, RosterTitle,
-                        sample?.Roster == null ? "" : $"{sample.SampledAt:O}|{sample.Roster}", () => BuildRosterEmbed(sample));
+                    nextDebugRefresh = now.AddSeconds(10);
+                    await UpdateMessageAsync(channel, botId, Volatile.Read(ref statusMessageId), balance, PersistKey, Title,
+                        sample == null ? "" : $"{sample.SampledAt:O}", () => BuildEmbed(sample));
+                    if (balance.Message != null)
+                    {
+                        await UpdateMessageAsync(channel, botId, balance.Message.Id, roster, RosterKey, RosterTitle,
+                            sample?.Roster == null ? "" : $"{sample.SampledAt:O}|{sample.Roster}", () => BuildRosterEmbed(sample));
+                    }
                 }
                 string[] newWarnings = warnings.Observe(sample?.SampledAt, sample?.Roster, now,
                     sample == null ? null : (sample.West.RawSkill, sample.East.RawSkill));
@@ -346,17 +351,13 @@ namespace A2WASPDiscordBot_Windows_App
                     $"Skill-minute weight: **{sample.Weight*100:0.} %**\n" +
                     $"Recommendation queued: **{(sample.RecommendationQueued ? "Yes" : "No")}**")
                 .AddField("Updated",
-                    $"This status was updated {GetRelativeTime()}")
+                    $"This status was updated {GetRelativeTime(sample.SampledAt)}")
                 .WithTimestamp(sample.SampledAt)
                 .Build();
         }
         
-        private static string GetRelativeTime()
-        {
-            long currentTime = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
-            string relativeTime = $"<t:{currentTime}:R>";
-            return relativeTime;
-        }
+        private static string GetRelativeTime(DateTimeOffset sampledAt) =>
+            $"<t:{sampledAt.ToUnixTimeSeconds()}:R>";
 
 
         private static string FormatSkillCorrectionRate(decimal gap, decimal westMinusEastRate)
@@ -377,7 +378,10 @@ namespace A2WASPDiscordBot_Windows_App
         {
             var embed = new EmbedBuilder().WithTitle(RosterTitle).WithDescription(FormatRosterDescription(sample?.Roster));
             if (sample?.Roster != null)
-                embed.WithTimestamp(sample.SampledAt);
+            {
+                embed.AddField("Updated", $"This status was updated {GetRelativeTime(sample.SampledAt)}")
+                    .WithTimestamp(sample.SampledAt);
+            }
             return embed.Build();
         }
 

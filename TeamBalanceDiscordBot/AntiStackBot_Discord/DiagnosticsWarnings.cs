@@ -10,7 +10,7 @@ namespace A2WASPDiscordBot_Windows_App
         private const decimal SkillJump = 5m;
         // The mission can take two minutes to reconcile the active database roster.
         private static readonly TimeSpan MismatchGrace = TimeSpan.FromSeconds(10);
-        private static readonly TimeSpan MaxSampleGap = TimeSpan.FromSeconds(10);
+        private static readonly TimeSpan MaxSampleGap = TimeSpan.FromSeconds(15);
         private const int FlushGraceSeconds = 10;
         private static readonly TimeSpan RepeatCooldown = TimeSpan.FromMinutes(1);
 
