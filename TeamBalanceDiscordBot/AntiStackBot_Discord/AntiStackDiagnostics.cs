@@ -345,12 +345,12 @@ namespace A2WASPDiscordBot_Windows_App
                 .AddField("\nHeadcount balancing\n",
                     $"Team skill multiplier per extra player: **{headcountRate:0.#%}**\n" +
                     headcountCorrection)
-                .AddField("\nSkill-minutes gap total correction\n",
-                    $"{FormatTeamAmountDecimal(sample.Adjustment, "None")} skill\n")
+                .AddField("\nSkill-minutes gap total effect\n",
+                    $"{FormatTeamAmountDecimal(sample.Adjustment, "None")} skill\n" +
+                    $"{FormatSkillCorrectionRate(sample.Gap, westMinusEastRate * sample.Weight)} skill / min")
                 .AddField("\nSkill-minutes gap tracking\n",
-                    $"Rate of change: {FormatGapRate(sample.Gap, westMinusEastRate)} skill-minutes / min\n" +
-                    $"Total gap: {FormatTeamAmount(sample.Gap, "0")} skill-minutes overhead\n" +
-                    $"Rate of skill correction: {FormatSkillCorrectionRate(sample.Gap, westMinusEastRate * sample.Weight)}")
+                    $"{FormatGapRate(sample.Gap, westMinusEastRate)} skill-minutes / min rate of change\n" +
+                    $"{FormatTeamAmount(sample.Gap, "0")} skill-minutes total gap\n")
                 .AddField("\nConfiguration parameters\n",
                     $"Skill-minute weight: **{sample.Weight*100:0.} %**\n" +
                     $"Recommendation queued: **{(sample.RecommendationQueued ? "Yes" : "No")}**")
