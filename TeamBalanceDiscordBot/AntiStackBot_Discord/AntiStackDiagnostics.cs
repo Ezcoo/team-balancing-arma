@@ -342,7 +342,7 @@ namespace A2WASPDiscordBot_Windows_App
                     $"{FormatTeamAmountDecimal(sample.Adjustment, "None")} skill\n" +
                     $"{FormatSkillCorrectionRate(sample.Gap, westMinusEastRate * sample.Weight)}")
                 .AddField("\nSkill-minutes gap tracking\n",
-                    $"Δ {FormatGapRate(sample.Gap, westMinusEastRate)} skill-minutes / min rate of change\n" +
+                    $"{FormatGapRate(sample.Gap, westMinusEastRate)} skill-minutes / min rate of change\n" +
                     $"{FormatTeamAmount(sample.Gap, "0")} skill-minutes total gap\n")
                 .AddField("\nConfiguration parameters\n",
                     $"Skill-minute weight: **{sample.Weight*100:0.} %**\n" +
@@ -369,7 +369,7 @@ namespace A2WASPDiscordBot_Windows_App
             Side leader = gap > 0 ? Side.WEST : Side.EAST;
             decimal leaderRate = leader == Side.WEST ? westMinusEastRate : -westMinusEastRate;
             string rate = leaderRate.ToString("+0.#;-0.#;+0", CultureInfo.GetCultureInfo("fi-FI"));
-            return $"Δ {PlayerList.GetSideEmote(leader)} **{rate}** skill / min";
+            return $"{PlayerList.GetSideEmote(leader)} Δ **{rate}** skill / min";
         }
 
         private static string FormatHeadcountCorrection(Team team, decimal bonus) =>
@@ -433,11 +433,11 @@ namespace A2WASPDiscordBot_Windows_App
         private static string FormatGapRate(decimal gap, decimal westMinusEastRate)
         {
             if (gap == 0)
-                return FormatTeamAmount(westMinusEastRate, "0");
+                return FormatTeamAmount(westMinusEastRate, "Δ 0");
 
             Side leader = gap > 0 ? Side.WEST : Side.EAST;
             decimal leaderRate = leader == Side.WEST ? westMinusEastRate : -westMinusEastRate;
-            return $"{PlayerList.GetSideEmote(leader)} **{leaderRate:+0;-0;0}**";
+            return $"{PlayerList.GetSideEmote(leader)} Δ **{leaderRate:+0;-0;0}**";
         }
 
         private static string FormatTeamAmount(decimal amount, string zeroLabel, string numberFormat = "0.")
