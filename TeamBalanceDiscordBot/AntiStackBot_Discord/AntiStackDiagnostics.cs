@@ -7,6 +7,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
 using System.Linq;
+using System.Runtime.CompilerServices;
 using System.Text;
 using System.Text.RegularExpressions;
 using System.Threading;
@@ -339,16 +340,26 @@ namespace A2WASPDiscordBot_Windows_App
                     headcountCorrection)
                 .AddField("\nSkill-minutes gap total effect\n",
                     $"{FormatTeamAmountDecimal(sample.Adjustment, "None")} skill\n" +
-                    $"{FormatSkillCorrectionRate(sample.Gap, westMinusEastRate * sample.Weight)} skill / min")
+                    $"{FormatSkillCorrectionRate(sample.Gap, westMinusEastRate * sample.Weight)}")
                 .AddField("\nSkill-minutes gap tracking\n",
                     $"{FormatGapRate(sample.Gap, westMinusEastRate)} skill-minutes / min rate of change\n" +
                     $"{FormatTeamAmount(sample.Gap, "0")} skill-minutes total gap\n")
                 .AddField("\nConfiguration parameters\n",
                     $"Skill-minute weight: **{sample.Weight*100:0.} %**\n" +
                     $"Recommendation queued: **{(sample.RecommendationQueued ? "Yes" : "No")}**")
+                .AddField("Updated",
+                $"This status was updated {GetRelativeTime()}")
                 .WithTimestamp(sample.SampledAt)
                 .Build();
         }
+        
+        private static string GetRelativeTime()
+        {
+            long currentTime = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+            string relativeTime = $"<t:{currentTime}:R>";
+            return relativeTime;
+        }
+
 
         private static string FormatSkillCorrectionRate(decimal gap, decimal westMinusEastRate)
         {
