@@ -21,7 +21,8 @@ namespace A2WASPDiscordBot_Windows_App
         private long lastSeenFlush;
         private readonly Dictionary<string, DateTimeOffset> recentlyReported = new();
         private readonly Dictionary<string, decimal> previousSkills = new();
-        private readonly Dictionary<int, (string Roster, decimal RawTotal, decimal ListedTotal)> previousTeamSkills = new();
+        private readonly Dictionary<int, (string Roster, decimal RawTotal, decimal ListedTotal, bool TotalsMatch)> previousTeamSkills = new();
+        private readonly Dictionary<int, (decimal From, int Direction)> pendingTeamSkillJumps = new();
         private sealed record SkillMismatch(string Roster, DateTimeOffset Since, bool Reported);
         private readonly Dictionary<int, SkillMismatch> skillMismatches = new();
         private (string Roster, int Tracked)? mismatch;
@@ -107,14 +108,17 @@ namespace A2WASPDiscordBot_Windows_App
             previousSample = sampledAt;
             bool hasTeamSkills = rawTotals.HasValue && roster.IngameIds != null &&
                 roster.Players.All(player => (player.Side == 1 || player.Side == 2) && !string.IsNullOrEmpty(player.Guid));
-            bool hasCompleteRoster = hasTeamSkills && seen.SetEquals(roster.IngameIds);
-            if (!hasCompleteRoster)
+            bool hasConsistentRoster = hasTeamSkills && roster.TrackedCount == seen.Count && seen.SetEquals(roster.IngameIds);
+            if (!hasConsistentRoster)
+            {
                 previousTeamSkills.Clear();
+                pendingTeamSkillJumps.Clear();
+            }
 
             if (hasTeamSkills)
             {
-                CheckSkillTotal(roster.Players, 1, rawTotals.Value.West, sampledAt.Value, now, hasCompleteRoster, sidesWithPlayerJumps, warnings);
-                CheckSkillTotal(roster.Players, 2, rawTotals.Value.East, sampledAt.Value, now, hasCompleteRoster, sidesWithPlayerJumps, warnings);
+                CheckSkillTotal(roster.Players, 1, rawTotals.Value.West, sampledAt.Value, now, hasConsistentRoster, sidesWithPlayerJumps, warnings);
+                CheckSkillTotal(roster.Players, 2, rawTotals.Value.East, sampledAt.Value, now, hasConsistentRoster, sidesWithPlayerJumps, warnings);
             }
             else
             {
@@ -151,7 +155,7 @@ namespace A2WASPDiscordBot_Windows_App
         }
 
         private void CheckSkillTotal(PlayerSkill[] players, int side, decimal rawTotal, DateTimeOffset sampledAt,
-            DateTimeOffset now, bool hasCompleteRoster, HashSet<int> sidesWithPlayerJumps, List<string> warnings)
+            DateTimeOffset now, bool hasConsistentRoster, HashSet<int> sidesWithPlayerJumps, List<string> warnings)
         {
             var team = players.Where(player => player.Side == side).DistinctBy(player => player.Guid).ToArray();
             string roster = string.Join(",", team.Select(player => player.Guid).OrderBy(guid => guid, StringComparer.Ordinal));
@@ -164,21 +168,28 @@ namespace A2WASPDiscordBot_Windows_App
             skillMismatches.TryGetValue(side, out SkillMismatch mismatch);
             bool alreadyReported = totalsMismatch && (mismatch?.Reported ?? false);
 
-            if (hasCompleteRoster)
+            if (hasConsistentRoster)
             {
-                if (previousTeamSkills.TryGetValue(side, out var previous) && previous.Roster == roster)
+                // Raw totals and the roster can reflect a disconnect on different samples.
+                bool hadPendingJump = pendingTeamSkillJumps.Remove(side, out var pending);
+                if (previousTeamSkills.TryGetValue(side, out var previous) && previous.Roster == roster && !alreadyReported)
                 {
                     decimal change = rawTotal - previous.RawTotal;
                     bool explainedByPlayer = sidesWithPlayerJumps.Contains(side) &&
                         Math.Abs(change - (listedTotal - previous.ListedTotal)) <= roundingTolerance;
-                    if (Math.Abs(change) >= SkillJump && !explainedByPlayer && !alreadyReported)
+                    decimal confirmedChange = rawTotal - pending.From;
+                    if (hadPendingJump && confirmedChange * pending.Direction >= SkillJump && !explainedByPlayer)
                     {
                         string key = totalsMismatch ? $"skill-mismatch:{side}" : $"team-jump:{side}";
-                        AddWarning(key, $"{PlayerList.GetSideEmote(teamSide)} **{name} raw team skill changed** from **{previous.RawTotal:0.#}** to **{rawTotal:0.#}** (**{change:+0.#;-0.#;0}**) with the same players.", now, warnings);
+                        AddWarning(key, $"{PlayerList.GetSideEmote(teamSide)} **{name} raw team skill changed** from **{pending.From:0.#}** to **{rawTotal:0.#}** (**{confirmedChange:+0.#;-0.#;0}**) with the same players.", now, warnings);
                         alreadyReported = totalsMismatch;
                     }
+                    else if (!hadPendingJump && previous.TotalsMatch && Math.Abs(change) >= SkillJump && !explainedByPlayer)
+                    {
+                        pendingTeamSkillJumps[side] = (previous.RawTotal, Math.Sign(change));
+                    }
                 }
-                previousTeamSkills[side] = (roster, rawTotal, listedTotal);
+                previousTeamSkills[side] = (roster, rawTotal, listedTotal, !totalsMismatch);
             }
 
             if (!totalsMismatch)
@@ -209,6 +220,7 @@ namespace A2WASPDiscordBot_Windows_App
             previousSample = null;
             previousSkills.Clear();
             previousTeamSkills.Clear();
+            pendingTeamSkillJumps.Clear();
             skillMismatches.Clear();
             mismatch = null;
             mismatchReported = false;

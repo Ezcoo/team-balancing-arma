@@ -76,7 +76,7 @@ namespace A2WASPDiscordBot_Windows_App
             var warningHistory = new DiagnosticsWarningHistory(previousChannelId == 0 ? channel.Id : previousChannelId);
             var previousChannel = previousChannelId != 0 && previousChannelId != channel.Id
                 ? client.GetChannel(previousChannelId) as SocketTextChannel : null;
-            var pendingDirectWarnings = new List<(DateTimeOffset AddedAt, string Text)>();
+            var pendingDirectWarnings = new List<(DateTimeOffset AddedAt, string[] Warnings, string Roster)>();
             using var pollTimer = new PeriodicTimer(TimeSpan.FromSeconds(5));
             bool refreshDebugPosts = true;
             do
@@ -101,7 +101,8 @@ namespace A2WASPDiscordBot_Windows_App
                     sample == null ? null : (sample.West.RawSkill, sample.East.RawSkill));
                 string warningText = warningHistory.Update(newWarnings, now);
                 pendingDirectWarnings.RemoveAll(warning => now - warning.AddedAt >= TimeSpan.FromHours(48));
-                pendingDirectWarnings.AddRange(newWarnings.Select(warning => (now, warning)));
+                if (newWarnings.Length > 0)
+                    pendingDirectWarnings.Add((now, newWarnings, sample?.Roster));
 
                 string messageUrl = null;
                 if (postWarnings && balance.Message != null && roster.Message != null)
@@ -114,7 +115,8 @@ namespace A2WASPDiscordBot_Windows_App
 
                 if (pendingDirectWarnings.Count > 0 && (!postWarnings || messageUrl != null))
                 {
-                    await SendWarningDmAsync(client, pendingDirectWarnings.Select(warning => warning.Text).ToArray(), messageUrl, sample?.Roster);
+                    foreach (var pending in pendingDirectWarnings)
+                        await SendWarningDmAsync(client, pending.Warnings, messageUrl, pending.Roster);
                     pendingDirectWarnings.Clear();
                 }
                 if (previousChannel != null && balance.Message != null && roster.Message != null
