@@ -327,8 +327,13 @@ namespace A2WASPDiscordBot_Windows_App
             };
             decimal westMinusEastRate = sample.West.RawSkill - sample.East.RawSkill;
             int totalPlayers = sample.West.Players + sample.East.Players;
-            decimal headcountRate = totalPlayers < 8 ? sample.HeadcountModifier * 2
-                : totalPlayers < 12 ? sample.HeadcountModifier : 0;
+            decimal headcountRate = totalPlayers switch
+            {
+                < 6 => sample.HeadcountModifier * 3,
+                < 8 => sample.HeadcountModifier * 2,
+                < 12 => sample.HeadcountModifier,
+                _ => 0
+            };
             int playerDifference = sample.West.Players - sample.East.Players;
             string headcountCorrection = PlayerList.GetSideEmote(Side.WEST) + "" + PlayerList.GetSideEmote(Side.EAST) + " No effect, teams have equal number of players";
             if (playerDifference != 0)
