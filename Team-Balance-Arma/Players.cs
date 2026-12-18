@@ -12,6 +12,8 @@ namespace TeamBalanceArma
     {
         private static readonly object RosterWriteLock = new object();
         private static Task rosterWrite = Task.CompletedTask;
+        private static Task rosterReset = Task.CompletedTask;
+        private static bool rosterReady = true;
         private static ConcurrentDictionary<long, Player> activePlayers = new ConcurrentDictionary<long, Player>();
         private static long lastPlayerListFlushUnixSeconds;
 
@@ -19,7 +21,7 @@ namespace TeamBalanceArma
         public static ConcurrentDictionary<long, Player> ActivePlayers => Volatile.Read(ref activePlayers);
 
         // Apply joins, disconnects and score writes in the order Arma submitted them.
-        internal static void QueueRosterWrite(Action write)
+        internal static void QueueRosterWrite(Action write, bool resetsRoster = false)
         {
             lock (RosterWriteLock)
             {
@@ -27,6 +29,8 @@ namespace TeamBalanceArma
                 {
                     try
                     {
+                        if (resetsRoster)
+                            Volatile.Write(ref rosterReady, false);
                         write();
                     }
                     catch (Exception error)
@@ -34,7 +38,16 @@ namespace TeamBalanceArma
                         Log.Write("AntiStack roster write failed: " + error, LogLevel.ERROR);
                     }
                 }, TaskScheduler.Default);
+
+                if (resetsRoster)
+                    Volatile.Write(ref rosterReset, rosterWrite);
             }
+        }
+
+        internal static async Task<bool> WaitForRosterResetAsync()
+        {
+            await Volatile.Read(ref rosterReset).ConfigureAwait(false);
+            return Volatile.Read(ref rosterReady);
         }
 
         public static string ListPlayersOnServer(List<long> playerUiDsAndSides)
@@ -59,7 +72,7 @@ namespace TeamBalanceArma
 
         public static void FlushSideInfoOfAllPlayers()
         {
-            QueueRosterWrite(() => ReplaceRoster(new Dictionary<long, Side>()));
+            QueueRosterWrite(() => ReplaceRoster(new Dictionary<long, Side>()), resetsRoster: true);
         }
 
         private static void ReplaceRoster(Dictionary<long, Side> roster)
@@ -99,6 +112,7 @@ namespace TeamBalanceArma
                 nextPlayers[entry.Key].Side = entry.Value;
 
             Volatile.Write(ref activePlayers, nextPlayers);
+            Volatile.Write(ref rosterReady, true);
             Interlocked.Exchange(ref lastPlayerListFlushUnixSeconds, DateTimeOffset.UtcNow.ToUnixTimeSeconds());
             Log.Write("AntiStack roster refreshed with " + roster.Count + " players.", LogLevel.DEBUG);
         }

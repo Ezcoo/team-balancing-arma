@@ -246,7 +246,7 @@ namespace TeamBalanceArma
 
             ActiveTeamSkillRequestsAndIDs.TryAdd(requestId, "-1");
 
-            _ = Task.Run(() =>
+            _ = Task.Run(async () =>
             {
                 double sideTotalSkill = 0;
                 Side side = Side.NONE;
@@ -262,6 +262,12 @@ namespace TeamBalanceArma
                     else if (sideAsNumber == 2)
                     {
                         side = Side.EAST;
+                    }
+
+                    if (!await Players.WaitForRosterResetAsync().ConfigureAwait(false))
+                    {
+                        ActiveTeamSkillRequestsAndIDs.TryRemove(requestId, out _);
+                        return;
                     }
 
                     List<Player> activePlayersOnSide = GetPlayersOnSide(side);
