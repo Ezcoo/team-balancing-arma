@@ -24,12 +24,19 @@ namespace TeamBalanceArma
             try
             {
                 Log.Write("Database extension was called with arguments (starting from status code): "
-                    + (args.StartsWith("1005,", StringComparison.Ordinal) ? "1005" : args), LogLevel.VERBOSE);
+                    + (args.StartsWith("1005,", StringComparison.Ordinal) ? "1005"
+                        : args.StartsWith("1007,", StringComparison.Ordinal) ? "1007" : args), LogLevel.VERBOSE);
 
                 // We use numeral procedure codes since it's a lot easier to handle (just numbers in input then) and we don't need that many different codes
                 if (args == "1005" || args.StartsWith("1005,", StringComparison.Ordinal))
                 {
                     output.Append(BalanceDiagnostics.QueueSnapshot(args));
+                    return;
+                }
+
+                if (args.StartsWith("1007,", StringComparison.Ordinal))
+                {
+                    output.Append(BalanceDiagnostics.RecordActivity(args, DateTimeOffset.UtcNow));
                     return;
                 }
 

@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Globalization;
+using System.Linq;
 using System.Threading.Tasks;
 using System.Web.Script.Serialization;
 using MySql.Data.MySqlClient;
@@ -13,12 +14,57 @@ namespace TeamBalanceArma
         private static readonly object SnapshotLock = new object();
         private static Task pendingWrite = Task.FromResult(0);
 
+        private static readonly object ActivityLock = new object();
+        private static readonly Queue<object> RecentActivity = new Queue<object>();
+        private static readonly Dictionary<long, DateTimeOffset> LastShownJoin = new Dictionary<long, DateTimeOffset>();
+        private static readonly TimeSpan LockedJoinCooldown = TimeSpan.FromMinutes(1);
+        private const int ActivityLimit = 20;
+
         private static readonly string[] Fields =
         {
             "required_side", "west_players", "east_players", "west_raw_skill", "east_raw_skill",
             "west_effective_skill", "east_effective_skill", "skill_minute_gap", "signed_adjustment",
             "skill_minute_weight", "headcount_modifier", "recommendation_queued"
         };
+
+        internal static string RecordActivity(string command, DateTimeOffset now)
+        {
+            string[] parts = command.Split(new[] { ',' }, 5);
+            if (parts.Length != 5 ||
+                !(parts[1] == "joined" || parts[1] == "rejoined" || parts[1] == "disconnected") ||
+                !long.TryParse(parts[2], NumberStyles.None, CultureInfo.InvariantCulture, out long guid) || guid <= 0 ||
+                !int.TryParse(parts[3], NumberStyles.None, CultureInfo.InvariantCulture, out int side) || (side != 1 && side != 2) ||
+                !parts[4].StartsWith("[", StringComparison.Ordinal) || !parts[4].EndsWith("]", StringComparison.Ordinal))
+                return "[-1]";
+
+            lock (ActivityLock)
+            {
+                if (parts[1] != "disconnected")
+                {
+                    foreach (long expired in LastShownJoin.Where(entry => now - entry.Value >= LockedJoinCooldown)
+                        .Select(entry => entry.Key).ToArray())
+                    {
+                        LastShownJoin.Remove(expired);
+                    }
+
+                    if (parts[1] == "rejoined" && LastShownJoin.ContainsKey(guid))
+                        return "[1]";
+
+                    LastShownJoin[guid] = now;
+                }
+
+                RecentActivity.Enqueue(new
+                {
+                    Kind = parts[1],
+                    Name = DecodeName(parts[4]),
+                    Side = side,
+                    UnixSeconds = now.ToUnixTimeSeconds()
+                });
+                if (RecentActivity.Count > ActivityLimit)
+                    RecentActivity.Dequeue();
+            }
+            return "[1]";
+        }
 
         public static string QueueSnapshot(string command)
         {
@@ -134,17 +180,22 @@ namespace TeamBalanceArma
                 if (identity.Length == 2 && (!int.TryParse(identity[1], out side) || (side != 1 && side != 2)))
                     continue;
 
-                string[] codes = entry.Substring(nameStart + 1, entry.Length - nameStart - 2)
-                    .Split(new[] { ',' }, StringSplitOptions.RemoveEmptyEntries);
-                var name = new char[codes.Length];
-                for (int i = 0; i < codes.Length; i++)
-                {
-                    if (ushort.TryParse(codes[i], NumberStyles.Integer, CultureInfo.InvariantCulture, out ushort code))
-                        name[i] = (char)code;
-                }
-                roster[id] = (new string(name), side);
+                roster[id] = (DecodeName(entry.Substring(nameStart)), side);
             }
             return roster;
+        }
+
+        private static string DecodeName(string array)
+        {
+            string[] codes = array.Substring(1, array.Length - 2)
+                .Split(new[] { ',' }, StringSplitOptions.RemoveEmptyEntries);
+            var name = new char[codes.Length];
+            for (int i = 0; i < codes.Length; i++)
+            {
+                if (ushort.TryParse(codes[i], NumberStyles.Integer, CultureInfo.InvariantCulture, out ushort code))
+                    name[i] = (char)code;
+            }
+            return new string(name);
         }
 
         private static string ReadRosterSkills(MySqlConnection connection, Dictionary<long, (string Name, int Side)> roster, string[] ingameIds)
@@ -194,12 +245,17 @@ namespace TeamBalanceArma
                     Log.Write("Could not read the AntiStack tracked player count: " + exception.Message, LogLevel.ERROR);
                 }
             }
+            object[] activity;
+            lock (ActivityLock)
+                activity = RecentActivity.ToArray();
+
             return new JavaScriptSerializer().Serialize(new
             {
                 Players = players,
                 IngameIds = ingameIds,
                 TrackedCount = trackedCount,
-                LastFlushUnixSeconds = Players.LastPlayerListFlushUnixSeconds
+                LastFlushUnixSeconds = Players.LastPlayerListFlushUnixSeconds,
+                Activity = activity
             });
         }
     }

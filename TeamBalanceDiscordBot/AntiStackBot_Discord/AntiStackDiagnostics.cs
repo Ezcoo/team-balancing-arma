@@ -23,7 +23,8 @@ namespace A2WASPDiscordBot_Windows_App
         private const string PersistKey = "antistack_diagnostics";
         private const string Title = "ANTISTACK DIAGNOSTICS";
         private const string RosterKey = "antistack_player_skills";
-        private const string RosterTitle = "ANTISTACK PLAYER SKILLS";
+        private const string RosterTitle = "ANTISTACK TEAM INFO";
+        private const string PreviousRosterTitle = "ANTISTACK PLAYER SKILLS";
         private const string WarningKey = "antistack_warnings";
         private const string WarningTitle = "ANTISTACK WARNINGS";
         private const ulong WarningRecipientId = 106336240990707712UL;
@@ -79,6 +80,7 @@ namespace A2WASPDiscordBot_Windows_App
             var pendingDirectWarnings = new List<(DateTimeOffset AddedAt, string[] Warnings, string Roster)>();
             using var pollTimer = new PeriodicTimer(TimeSpan.FromSeconds(5));
             bool refreshDebugPosts = true;
+            string recentActivity = null;
             do
             {
                 Sample sample = ReadSample();
@@ -92,8 +94,9 @@ namespace A2WASPDiscordBot_Windows_App
                     if (balance.Message != null)
                     {
                         string rosterDescription = FormatRosterDescription(sample?.Roster);
+                        recentActivity = FormatRecentActivity(sample?.Roster) ?? recentActivity;
                         await UpdateMessageAsync(channel, botId, balance.Message.Id, roster, RosterKey, RosterTitle,
-                            rosterDescription, () => BuildRosterEmbed(sample, rosterDescription),
+                            (rosterDescription, recentActivity), () => BuildRosterEmbed(sample, rosterDescription, recentActivity),
                             sample?.Roster == null ? null : sample.SampledAt);
                     }
                 }
@@ -155,7 +158,7 @@ namespace A2WASPDiscordBot_Windows_App
                 IMessageChannel dm = await user.CreateDMChannelAsync();
                 var warningEmbeds = BuildWarningDms(warnings, messageUrl).ToArray();
                 var warningEmbed = warningEmbeds[0];
-                var rosterEmbed = new EmbedBuilder().WithTitle(RosterTitle);
+                var rosterEmbed = new EmbedBuilder().WithTitle(PreviousRosterTitle);
                 string rosterDescription = FormatRosterDescription(roster);
                 if (rosterDescription.Length <= EmbedBuilder.MaxDescriptionLength
                     && warningEmbed.Length + rosterEmbed.Length + rosterDescription.Length <= EmbedBuilder.MaxEmbedLength)
@@ -165,7 +168,7 @@ namespace A2WASPDiscordBot_Windows_App
                 }
                 else
                 {
-                    using var attachment = new MemoryStream(Encoding.UTF8.GetBytes($"# {RosterTitle}\n\n{rosterDescription}"));
+                    using var attachment = new MemoryStream(Encoding.UTF8.GetBytes($"# {PreviousRosterTitle}\n\n{rosterDescription}"));
                     await dm.SendFileAsync(attachment, "antistack-player-roster.md", embed: warningEmbed, allowedMentions: AllowedMentions.None);
                 }
 
@@ -247,7 +250,8 @@ namespace A2WASPDiscordBot_Windows_App
                 throw new InvalidOperationException("The diagnostics channel needs View Channel and Read Message History to reuse the existing message.");
 
             bool IsDiagnostics(IMessage candidate) =>
-                candidate is IUserMessage && candidate.Author.Id == botId && candidate.Embeds.Any(embed => embed.Title == title);
+                candidate is IUserMessage && candidate.Author.Id == botId && candidate.Embeds.Any(embed =>
+                    embed.Title == title || (key == RosterKey && embed.Title == PreviousRosterTitle));
 
             var saved = await PersistedMessageLookup.TryGetAsync(key, channel);
             IUserMessage retained = IsDiagnostics(saved) && saved.Id > afterMessageId ? saved : null;
@@ -386,15 +390,83 @@ namespace A2WASPDiscordBot_Windows_App
         private static string FormatHeadcountCorrection(Team team, decimal bonus) =>
             $"**{team.RawSkill * bonus:+0.#;-0.#;+0}** skill";
 
-        private static Embed BuildRosterEmbed(Sample sample, string description)
+        private static Embed BuildRosterEmbed(Sample sample, string description, string activity)
         {
-            var embed = new EmbedBuilder().WithTitle(RosterTitle).WithDescription(description);
+            var embed = new EmbedBuilder().WithTitle(RosterTitle);
+            const string activityHeading = "Recent joins and disconnects";
+            if (string.IsNullOrEmpty(activity))
+            {
+                embed.AddField(activityHeading, "No activity recorded yet.");
+            }
+            else
+            {
+                var field = new StringBuilder();
+                string heading = activityHeading;
+                foreach (string line in activity.Split('\n'))
+                {
+                    if (field.Length + 1 + line.Length > EmbedFieldBuilder.MaxFieldValueLength)
+                    {
+                        embed.AddField(heading, field.ToString());
+                        field.Clear();
+                        heading = activityHeading + " (continued)";
+                    }
+                    if (field.Length > 0)
+                        field.Append('\n');
+                    field.Append(line);
+                }
+                embed.AddField(heading, field.ToString());
+            }
+
             if (sample?.Roster != null)
             {
                 embed.AddField("Updated", $"This status was updated {GetRelativeTime(sample.SampledAt)}")
                     .WithTimestamp(sample.SampledAt);
             }
-            return embed.Build();
+
+            int descriptionLimit = Math.Min(EmbedBuilder.MaxDescriptionLength, EmbedBuilder.MaxEmbedLength - embed.Length);
+            if (description.Length > descriptionLimit)
+            {
+                int lastLine = description.LastIndexOf('\n', descriptionLimit - 2);
+                description = description.Substring(0, Math.Max(0, lastLine)) + "\n…";
+            }
+            return embed.WithDescription(description).Build();
+        }
+
+        private static string FormatRecentActivity(string roster)
+        {
+            DiagnosticsWarnings.PlayerActivity[] activity;
+            try
+            {
+                activity = DiagnosticsWarnings.ParseRoster(roster)?.Activity;
+            }
+            catch (System.Text.Json.JsonException)
+            {
+                return null;
+            }
+
+            if (roster == null)
+                return null;
+            if (activity == null)
+                return "";
+
+            var lines = new List<string>();
+            foreach (var entry in activity.Reverse().Take(20))
+            {
+                if (entry == null || (entry.Side != 1 && entry.Side != 2) || entry.UnixSeconds <= 0)
+                    continue;
+
+                string side = entry.Side == 1 ? "BLUFOR" : "OPFOR";
+                string action = entry.Kind switch
+                {
+                    "joined" => $"joined {side} (fresh)",
+                    "rejoined" => $"rejoined (locked to {side})",
+                    "disconnected" => $"disconnected (locked to {side})",
+                    _ => null
+                };
+                if (action != null)
+                    lines.Add($"<t:{entry.UnixSeconds}:t> {FormatPlayerName(entry.Name)} — {action}");
+            }
+            return string.Join("\n", lines);
         }
 
         private static string FormatRosterDescription(string roster)
