@@ -153,75 +153,34 @@ namespace TeamBalanceArma
 
         public void AddScore(long scoreDiff)
         {
-            if (GetTotalTicks() >= this._maxNumberOfScores)
-            {
-                RemoveOldestScore();
-                AddNewestScore(scoreDiff);
-            }
-            else
-            {
-                AddNewestScore(scoreDiff);
-            }
-        }
+            bool removeOldest = GetTotalTicks() >= this._maxNumberOfScores;
 
-        private void AddNewestScore(long scoreDiff)
-        {
-            try
+            using (var connection = new MySqlConnection(GlobalVariables.DbLocationAndDetails))
             {
-                using (var conn = new MySql.Data.MySqlClient.MySqlConnection())
+                connection.Open();
+                using (var transaction = connection.BeginTransaction())
                 {
-                    conn.ConnectionString = GlobalVariables.DbLocationAndDetails;
-                    conn.Open();
+                    if (removeOldest)
+                    {
+                        using (var command = new MySqlCommand("remove_oldest_player_score", connection, transaction))
+                        {
+                            command.CommandType = CommandType.StoredProcedure;
+                            command.Parameters.AddWithValue("@guid", this.Id);
+                            command.ExecuteNonQuery();
+                        }
+                    }
 
-                    MySqlCommand cmd = new MySqlCommand();
-                    cmd.Connection = conn;
+                    using (var command = new MySqlCommand("add_player_score", connection, transaction))
+                    {
+                        command.CommandType = CommandType.StoredProcedure;
+                        command.Parameters.AddWithValue("@guid", this.Id);
+                        command.Parameters.AddWithValue("@player_score", scoreDiff);
+                        command.Parameters.AddWithValue("@player_side", this.Side.ToString());
+                        command.ExecuteNonQuery();
+                    }
 
-                    cmd.CommandText = "add_player_score";
-                    cmd.CommandType = CommandType.StoredProcedure;
-
-                    cmd.Parameters.AddWithValue("@guid", this.Id);
-                    cmd.Parameters["@guid"].Direction = ParameterDirection.Input;
-
-                    cmd.Parameters.AddWithValue("@player_score", scoreDiff);
-                    cmd.Parameters["@player_score"].Direction = ParameterDirection.Input;
-
-                    cmd.Parameters.AddWithValue("@player_side", GetCurrentSide().ToString());
-                    cmd.Parameters["@player_side"].Direction = ParameterDirection.Input;
-
-
-                    cmd.ExecuteNonQuery();
-                    conn.Close();
+                    transaction.Commit();
                 }
-            } catch (MySqlException error)
-            {
-                Log.Write(error.Number + ", " + error.Message, LogLevel.ERROR);
-            }
-        }
-
-        private void RemoveOldestScore()
-        {
-            try
-            {
-                using (var conn = new MySql.Data.MySqlClient.MySqlConnection())
-                {
-                    conn.ConnectionString = GlobalVariables.DbLocationAndDetails;
-                    conn.Open();
-
-                    MySqlCommand cmd = new MySqlCommand();
-                    cmd.Connection = conn;
-
-                    cmd.CommandText = "remove_oldest_player_score";
-                    cmd.CommandType = CommandType.StoredProcedure;
-
-                    cmd.Parameters.AddWithValue("@guid", this.Id);
-                    cmd.Parameters["@guid"].Direction = ParameterDirection.Input;
-
-                    cmd.ExecuteNonQuery();
-                    conn.Close();
-                }
-            } catch (MySqlException error)
-            {
-                Log.Write(error.Number + ", " + error.Message, LogLevel.ERROR);
             }
         }
 
@@ -318,63 +277,15 @@ namespace TeamBalanceArma
             return totalTicks;
         }
 
-        public bool StoreSide(long sideAsNumber)
+        internal static int StoreSideToDatabase(
+            MySqlConnection connection, MySqlTransaction transaction, long guid, Side side)
         {
-
-            string side = "";
-
-            switch (sideAsNumber)
+            using (var command = new MySqlCommand("add_player_side", connection, transaction))
             {
-                case 0:
-                    side = Side.NONE.ToString();
-                    StoreSideToDatabase(side);
-                    this.Side = Side.NONE;
-                    return true;
-                case 1:
-                    side = Side.WEST.ToString();
-                    StoreSideToDatabase(side);
-                    this.Side = Side.WEST;
-                    return true;
-                case 2:
-                    side = Side.EAST.ToString();
-                    StoreSideToDatabase(side);
-                    this.Side = Side.EAST;
-                    return true;
-                default:
-                    // Saving the player's side to database failed
-                    return false;
-            }
-        }
-
-        public void StoreSideToDatabase(string side)
-        {
-            try
-            {
-                using (var conn = new MySql.Data.MySqlClient.MySqlConnection())
-                {
-                    conn.ConnectionString = GlobalVariables.DbLocationAndDetails;
-                    conn.Open();
-
-                    MySqlCommand cmd = new MySqlCommand();
-                    cmd.Connection = conn;
-
-                    cmd.CommandText = "add_player_side";
-                    cmd.CommandType = CommandType.StoredProcedure;
-
-                    cmd.Parameters.AddWithValue("@guid", this.Id);
-                    cmd.Parameters["@guid"].Direction = ParameterDirection.Input;
-
-                    cmd.Parameters.AddWithValue("@playerSide", side);
-                    cmd.Parameters["@playerSide"].Direction = ParameterDirection.Input;
-
-                    cmd.ExecuteNonQuery();
-
-                    conn.Close();
-                }
-            }
-            catch (MySqlException error)
-            {
-                Log.Write(error.Number + ", :" + error.Message, LogLevel.ERROR);
+                command.CommandType = CommandType.StoredProcedure;
+                command.Parameters.AddWithValue("@guid", guid);
+                command.Parameters.AddWithValue("@playerSide", side.ToString());
+                return command.ExecuteNonQuery();
             }
         }
 
@@ -388,10 +299,6 @@ namespace TeamBalanceArma
             return false;
         }
 
-        internal Side GetCurrentSide()
-        {
-            return this.Side;
-        }
     }
 
 }

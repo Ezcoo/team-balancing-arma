@@ -2,7 +2,6 @@
 using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Data;
-using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using MySql.Data.MySqlClient;
@@ -11,266 +10,156 @@ namespace TeamBalanceArma
 {
     public static class Players
     {
+        private static readonly object RosterWriteLock = new object();
+        private static Task rosterWrite = Task.CompletedTask;
+        private static ConcurrentDictionary<long, Player> activePlayers = new ConcurrentDictionary<long, Player>();
         private static long lastPlayerListFlushUnixSeconds;
-        internal static long LastPlayerListFlushUnixSeconds => Interlocked.Read(ref lastPlayerListFlushUnixSeconds);
-        public static ConcurrentDictionary<long, Player> ActivePlayers { get; set; }
 
-        static Players()
+        internal static long LastPlayerListFlushUnixSeconds => Interlocked.Read(ref lastPlayerListFlushUnixSeconds);
+        public static ConcurrentDictionary<long, Player> ActivePlayers => Volatile.Read(ref activePlayers);
+
+        // Apply joins, disconnects and score writes in the order Arma submitted them.
+        internal static void QueueRosterWrite(Action write)
         {
-            Players.ActivePlayers = new ConcurrentDictionary<long, Player>();
+            lock (RosterWriteLock)
+            {
+                rosterWrite = rosterWrite.ContinueWith(_ =>
+                {
+                    try
+                    {
+                        write();
+                    }
+                    catch (Exception error)
+                    {
+                        Log.Write("AntiStack roster write failed: " + error, LogLevel.ERROR);
+                    }
+                }, TaskScheduler.Default);
+            }
         }
 
         public static string ListPlayersOnServer(List<long> playerUiDsAndSides)
         {
-            _ = Task.Run(() =>
+            if (playerUiDsAndSides.Count % 2 == 0)
+                return "[-1]";
+
+            var roster = new Dictionary<long, Side>();
+            for (int i = 1; i < playerUiDsAndSides.Count; i += 2)
             {
-                try
-                {
+                long guid = playerUiDsAndSides[i];
+                if (guid <= 0 || !TryReadSide(playerUiDsAndSides[i + 1], out Side side))
+                    return "[-1]";
 
-                    FlushSideInfoOfAllPlayers();
+                if (!roster.ContainsKey(guid))
+                    roster.Add(guid, side);
+            }
 
-                    ConcurrentDictionary<long, long> players = new ConcurrentDictionary<long, long>();
-
-                    UpdateActivePlayerStats(playerUiDsAndSides, players);
-
-                    return "[1]";
-                }
-                catch (MySqlException error)
-                {
-                    Log.Write(error.Number + ", " + error.ToString(), LogLevel.ERROR);
-                    return "[-111]";
-                }
-            });
-
+            QueueRosterWrite(() => ReplaceRoster(roster));
             return "[1]";
         }
 
         public static void FlushSideInfoOfAllPlayers()
         {
-            try
-            {
-
-                MySqlCommand cmd = new MySqlCommand();
-
-                using (var conn = new MySql.Data.MySqlClient.MySqlConnection())
-                {
-                    conn.ConnectionString = GlobalVariables.DbLocationAndDetails;
-                    conn.Open();
-
-                    cmd.Connection = conn;
-
-                    cmd.CommandText = "flush_players";
-                    cmd.CommandType = CommandType.StoredProcedure;
-
-                    cmd.ExecuteNonQuery();
-
-                    Interlocked.Exchange(ref lastPlayerListFlushUnixSeconds, DateTimeOffset.UtcNow.ToUnixTimeSeconds());
-
-                    Log.Write("Sides of all players were flushed (just to make sure because of Arma...)", LogLevel.DEBUG);
-
-                    conn.Close();
-                }
-            }
-            catch (MySqlException error)
-            {
-                Log.Write(error.Number + ", " + error.ToString(), LogLevel.ERROR);
-            }
+            QueueRosterWrite(() => ReplaceRoster(new Dictionary<long, Side>()));
         }
 
-        // 'activePlayersTemp' variable exists because we need to prepare (and finish preparing!) a dictionary before it can be used by the next methods (to prevent race conditions)
-        // It's better to keep the variable here instead of e.g. as object/class variable to prevent data corruption accidentally
-        // It's probably better to minimize the noticeable risk of extra bugs instead of minor optimization
-        private static void UpdateActivePlayerStats(List<long> playerUiDsAndSides, ConcurrentDictionary<long, long> activePlayersTemp)
+        private static void ReplaceRoster(Dictionary<long, Side> roster)
         {
-            try
+            var nextPlayers = new ConcurrentDictionary<long, Player>();
+            var currentPlayers = ActivePlayers;
+            foreach (long guid in roster.Keys)
             {
-                activePlayersTemp.Clear();
+                if (!currentPlayers.TryGetValue(guid, out Player player))
+                    player = new Player(guid);
 
-                Log.Write("ActivePlayersTemp was cleared.", LogLevel.VERBOSE);
+                nextPlayers.TryAdd(guid, player);
+            }
 
-                for (int playerUidIndex = 1; playerUidIndex < playerUiDsAndSides.Count - 1; playerUidIndex++)
+            using (var connection = new MySqlConnection(GlobalVariables.DbLocationAndDetails))
+            {
+                connection.Open();
+                using (var transaction = connection.BeginTransaction())
                 {
-                    if (playerUidIndex % 2 == 1)
+                    using (var command = new MySqlCommand("flush_players", connection, transaction))
                     {
-                        int sideIndex = playerUidIndex + 1;
-
-                        try
-                        {
-                            activePlayersTemp.TryAdd(playerUiDsAndSides[playerUidIndex], playerUiDsAndSides[sideIndex]);
-                            Log.Write("Player (UID) and their side were added to ActivePlayersTemp. Player UID: " + playerUiDsAndSides[playerUidIndex] + ", player side as number: " + playerUiDsAndSides[sideIndex], LogLevel.VERBOSE);
-                        }
-                        catch (Exception error)
-                        {
-                            Log.Write("Tried to insert key: " + playerUiDsAndSides[playerUidIndex] + " to index: " + playerUidIndex + " with value: " + playerUiDsAndSides[sideIndex] + " but the operation failed with error: " + error.ToString(), LogLevel.WARNING);
-                        }
+                        command.CommandType = CommandType.StoredProcedure;
+                        command.ExecuteNonQuery();
                     }
+
+                    foreach (var entry in roster)
+                    {
+                        if (Player.StoreSideToDatabase(connection, transaction, entry.Key, entry.Value) == 0)
+                            throw new InvalidOperationException("Could not restore the side for player " + entry.Key);
+                    }
+
+                    transaction.Commit();
                 }
-
-                Log.Write("Inserting active player data...", LogLevel.VERBOSE);
-                InsertActivePlayerData(activePlayersTemp);
-            }
-            catch (Exception error)
-            {
-                Log.Write(error.ToString(), LogLevel.ERROR);
             }
 
-        }
+            foreach (var entry in roster)
+                nextPlayers[entry.Key].Side = entry.Value;
 
-        private static void InsertActivePlayerData(ConcurrentDictionary<long, long> activePlayersTemp)
-        {
-            try
-            {
-
-                ActivePlayers.Clear();
-                Log.Write("ActivePlayers was cleared.", LogLevel.VERBOSE);
-
-                foreach (long guid in activePlayersTemp.Keys)
-                {
-
-                    try
-                    {
-                        bool playerIsActiveNow = Players.ActivePlayers.TryGetValue(guid, out Player selectedPlayer);
-
-                        Player player = null;
-
-                        if (playerIsActiveNow)
-                        {
-                            player = selectedPlayer;
-                        }
-                        else
-                        {
-                            player = new Player(guid);
-                            ActivePlayers.TryAdd(guid, player);
-                        }
-
-                        ActivePlayers.TryGetValue(guid, out Player selectedPlayerTemp);
-                        activePlayersTemp.TryGetValue(guid, out long sideAsNumber);
-
-                        Log.Write("Storing player " + guid + " side as number: " + sideAsNumber, LogLevel.VERBOSE);
-                        selectedPlayerTemp?.StoreSide(sideAsNumber);
-
-                    }
-                    catch (Exception error)
-                    {
-                        Log.Write("Tried to insert GUID: " + guid + " to database to activePlayers variable but the operation failed: " + error.ToString(), LogLevel.ERROR);
-                    }
-                }
-
-            }
-            catch (MySqlException error)
-            {
-                Log.Write(error.Number + ", " + error.ToString(), LogLevel.ERROR);
-            }
+            Volatile.Write(ref activePlayers, nextPlayers);
+            Interlocked.Exchange(ref lastPlayerListFlushUnixSeconds, DateTimeOffset.UtcNow.ToUnixTimeSeconds());
+            Log.Write("AntiStack roster refreshed with " + roster.Count + " players.", LogLevel.DEBUG);
         }
 
         public static string ClearHeadlessSide(long guid)
         {
-            _ = Task.Run(() =>
+            QueueRosterWrite(() =>
             {
-                try
+                using (var connection = new MySqlConnection(GlobalVariables.DbLocationAndDetails))
+                using (var command = connection.CreateCommand())
                 {
-                    using (var connection = new MySqlConnection(GlobalVariables.DbLocationAndDetails))
-                    using (var command = connection.CreateCommand())
-                    {
-                        command.CommandText = @"UPDATE players SET side = NULL
-                            WHERE player_guid = @guid AND side IN ('WEST', 'EAST')";
-                        command.Parameters.AddWithValue("@guid", guid);
-                        connection.Open();
-                        command.ExecuteNonQuery();
-                    }
-                    ActivePlayers.TryRemove(guid, out _);
+                    command.CommandText = @"UPDATE players SET side = NULL
+                        WHERE player_guid = @guid AND side IN ('WEST', 'EAST')";
+                    command.Parameters.AddWithValue("@guid", guid);
+                    connection.Open();
+                    command.ExecuteNonQuery();
                 }
-                catch (MySqlException exception)
-                {
-                    Log.Write("Could not clear the active AntiStack side for a headless client: " + exception.Message, LogLevel.ERROR);
-                }
+
+                ActivePlayers.TryRemove(guid, out _);
             });
             return "[1]";
         }
 
         public static string StoreSideOfPlayer(List<long> arguments)
         {
-            _ = Task.Run(() =>
+            if (arguments.Count != 3 || arguments[1] <= 0 || !TryReadSide(arguments[2], out Side side))
+                return "[-1]";
+
+            long guid = arguments[1];
+            QueueRosterWrite(() =>
             {
-                try
+                Player player = ActivePlayers.GetOrAdd(guid, id => new Player(id));
+                using (var connection = new MySqlConnection(GlobalVariables.DbLocationAndDetails))
                 {
-                    long guid = arguments[1];
-                    long sideAsNumber = arguments.Last();
-
-                    Log.Write("Trying to find a player with GUID: " + guid + " and update their side to: " + sideAsNumber, LogLevel.VERBOSE);
-
-                    bool playerIsActiveNow = Players.ActivePlayers.TryGetValue(guid, out Player player);
-
-                    Player selectedPlayer = null;
-
-                    if (playerIsActiveNow)
-                    {
-                        selectedPlayer = player;
-                    }
-
-                    if (selectedPlayer != null)
-                    {
-                        if (selectedPlayer.StoreSide(sideAsNumber))
-                        {
-                            Log.Write("The side of player with GUID: " + guid + " has been added. Current side of player: " + selectedPlayer.GetCurrentSide(), LogLevel.VERBOSE);
-                            return "[1]";
-                        }
-
-                        Log.Write("Saving the side of player with GUID: " + guid + " failed! Current side of player: " + selectedPlayer.GetCurrentSide(), LogLevel.WARNING);
-                        return "[-111]";
-                    }
-                    else
-                    {
-                        Log.Write("The current side of player with GUID: " + guid + " couldn't be stored because player object wasn't found from internal list of active players!", LogLevel.DEBUG);
-
-                        // We need to do hacky bug prevention / data corruption prevention like this because of Arma...
-                        Thread.Sleep(500);
-
-                        Log.Write("Trying to find the player with GUID: " + guid + " again after extra sleep of 500 ms.", LogLevel.DEBUG);
-
-                        bool playerIsActiveNowNewTry = Players.ActivePlayers.TryGetValue(guid, out Player playerNewTry);
-
-                        if (playerIsActiveNowNewTry)
-                        {
-                            var selectedPlayerNewTry = playerNewTry;
-                            
-                            if (selectedPlayerNewTry.StoreSide(sideAsNumber))
-                            {
-                                Log.Write("The side of a new player with GUID: " + guid + " has been added. Current side of player: " + selectedPlayer.GetCurrentSide(), LogLevel.VERBOSE);
-                                return "[1]";
-                            }
-
-                            Log.Write("Saving the side of a new player with GUID: " + guid + " failed! Current side of player: " + selectedPlayer.GetCurrentSide(), LogLevel.WARNING);
-                            return "[-111]";
-                        }
-                        else
-                        {
-                            Player newPlayer = new Player(guid);
-
-                            ActivePlayers.TryAdd(guid, newPlayer);
-
-                            Log.Write("Player with GUID: " + guid + " was added to internal list of active players.", LogLevel.VERBOSE);
-
-                            if (newPlayer.StoreSide(sideAsNumber))
-                            {
-                                Log.Write("The side of player with GUID: " + guid + " has been added. Current side of player: " + selectedPlayer.GetCurrentSide(), LogLevel.VERBOSE);
-                                return "[1]";
-                            }
-
-                            Log.Write("Saving the side of player with GUID: " + guid + " failed! Current side of player: " + selectedPlayer.GetCurrentSide(), LogLevel.WARNING);
-                            return "[-111]";
-                        }
-                    }
-
+                    connection.Open();
+                    Player.StoreSideToDatabase(connection, null, guid, side);
                 }
-                catch (Exception error)
-                {
-                    Log.Write("ERROR during storing player side. Error: " + error.ToString(), LogLevel.DEBUG);
-                    return "[-111]";
-                }
+
+                player.Side = side;
+                Log.Write("Stored AntiStack side " + side + " for player " + guid + ".", LogLevel.VERBOSE);
             });
-
             return "[1]";
+        }
+
+        private static bool TryReadSide(long number, out Side side)
+        {
+            switch (number)
+            {
+                case 0:
+                    side = Side.NONE;
+                    return true;
+                case 1:
+                    side = Side.WEST;
+                    return true;
+                case 2:
+                    side = Side.EAST;
+                    return true;
+                default:
+                    side = Side.NONE;
+                    return false;
+            }
         }
     }
 }

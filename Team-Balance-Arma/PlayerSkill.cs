@@ -178,96 +178,22 @@ namespace TeamBalanceArma
 
         public static string StorePlayer(List<long> args)
         {
-            _ = Task.Run(() =>
+            if (args.Count != 3)
+                return "[-111,1,1]";
+
+            long guid = args[1];
+            long scoreDiff = args[2];
+            Players.QueueRosterWrite(() =>
             {
-
-                try
+                Log.Write("StorePlayerSkill was called, parameters: GUID: " + guid + ", score difference: " + scoreDiff, LogLevel.VERBOSE);
+                if (CheckScoreDifferencePassed(scoreDiff, guid))
                 {
-                    long guid = args[1];
-                    long scoreDiff = args[2];
-
-                    Log.Write("StorePlayerSkill was called, parameters: GUID: " + guid + ", score difference: " + scoreDiff, LogLevel.VERBOSE);
-
-                    if (CheckScoreDifferencePassed(scoreDiff, guid))
-                    {
-                        return StorePlayerStats(scoreDiff, guid);
-
-                    }
-                    else
-                    {
-
-                        return "[-222,0,1]";
-
-                    }
-
-                }
-                catch (MySqlException error)
-                {
-                    Log.Write(error.Number + ", " + error.ToString(), LogLevel.ERROR);
-                    return "[-111, 1, 1]";
+                    Player player = Players.ActivePlayers.GetOrAdd(guid, id => new Player(id));
+                    player.AddScore(scoreDiff);
                 }
             });
 
             return "[1,1,1]";
-        }
-
-        private static string StorePlayerStats(long scoreDiff, long guid)
-        {
-
-            _ = Task.Run(() =>
-            {
-                try
-                {
-
-                    Log.Write("Trying to create a player entry...", LogLevel.VERBOSE);
-
-                    bool playerIsActiveNow = Players.ActivePlayers.TryGetValue(guid, out Player selectedPlayer);
-
-                    Player player = null;
-
-                    if (playerIsActiveNow)
-                    {
-                        player = selectedPlayer;
-                    }
-
-                    // If player doesn't exist, we want to create a new entry for them.
-                    if (player == null)
-                    {
-                        Log.Write("Player with GUID: " + guid + " was not found from internal list of active players.", LogLevel.VERBOSE);
-                        Player newPlayer = new Player(guid);
-
-                        newPlayer.AddScore(scoreDiff);
-
-                        Log.Write("Player with GUID: " + guid + " was inserted into the database. Player total skill: " + newPlayer.GetSkillAsDouble(), LogLevel.VERBOSE);
-
-                        Players.ActivePlayers.TryAdd(guid, newPlayer);
-
-                        Log.Write("Player with GUID: " + guid + " was added to internal list of active players.", LogLevel.VERBOSE);
-                    }
-                    else
-                    {
-                        Player existingPlayer = player;
-
-                        bool isNewPlayer = existingPlayer.IsNewPlayer();
-
-                        Log.Write("Player with GUID: " + guid + " was found. Player total skill: " + existingPlayer.GetSkillAsDouble() + ", is new player: " + isNewPlayer, LogLevel.VERBOSE);
-
-                        existingPlayer.AddScore(scoreDiff);
-
-                        Log.Write("Player with GUID: " + guid + ", score difference is: " + scoreDiff, LogLevel.VERBOSE);
-
-                        Log.Write("Player with GUID: " + guid + " was updated to database, total score: " + existingPlayer.GetTotalScore() + ", ticks: " + existingPlayer.GetTotalTicks() + ", is new player: " + isNewPlayer + ", new skill level: " + existingPlayer.GetSkillAsDouble(), LogLevel.DEBUG);
-
-                    }
-                }
-                catch (MySqlException error)
-                {
-                    Log.Write(error.Number + ", " + error.ToString(), LogLevel.ERROR);
-                }
-            });
-
-            return "[2]";
-
         }
 
         public static string TryRetrieve(List<long> args)
