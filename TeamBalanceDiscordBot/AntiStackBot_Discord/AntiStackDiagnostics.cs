@@ -496,11 +496,11 @@ namespace A2WASPDiscordBot_Windows_App
                 string teamWithEmote = isDisconnect ? side : $"{PlayerList.GetSideEmote(team)} {side}";
                 string action = entry.Kind switch
                 {
-                    "joined" => $"✅ joined {teamWithEmote} (fresh)",
+                    "joined" => $"✅ joined {teamWithEmote} (fresh )",
                     "rejoined" => $"rejoined {teamWithEmote} (locked 🔒)",
                     "denied" => $"❌ denied {teamWithEmote} (balance)",
                     "denied-locked" => $"❌ denied {teamWithEmote} (locked to {otherSide} 🔒)",
-                    "disconnected" => $"disconnected (locked to {teamWithEmote} 🔒)",
+                    "disconnected" => $"disconnected",
                     _ => null
                 };
                 if (action != null)
