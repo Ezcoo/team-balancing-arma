@@ -425,7 +425,7 @@ namespace A2WASPDiscordBot_Windows_App
 
             int descriptionLimit = Math.Min(EmbedBuilder.MaxDescriptionLength, EmbedBuilder.MaxEmbedLength - embed.Length);
             if (description.Length > descriptionLimit)
-                description = FormatRosterDescription(sample?.Roster, maxPlayerNameLength: 32);
+                description = FormatRosterDescription(sample?.Roster, maxPlayerNameLength: 29);
             if (description.Length > descriptionLimit)
             {
                 int lastLine = description.LastIndexOf('\n', descriptionLimit - 2);
@@ -465,10 +465,10 @@ namespace A2WASPDiscordBot_Windows_App
                 string action = entry.Kind switch
                 {
                     "joined" => $"✅ joined {teamWithEmote} (fresh)",
-                    "rejoined" => $"rejoined {teamWithEmote} (locked)",
-                    "denied" => $"❌ denied {teamWithEmote}",
-                    "denied-locked" => $"❌ denied {teamWithEmote} (locked to {otherSide})",
-                    "disconnected" => $"disconnected (locked to {side})",
+                    "rejoined" => $"rejoined {teamWithEmote} (locked 🔒)",
+                    "denied" => $"❌ denied {teamWithEmote} (balance)",
+                    "denied-locked" => $"❌ denied {teamWithEmote} (locked to {otherSide} 🔒)",
+                    "disconnected" => $"disconnected (locked to {teamWithEmote} 🔒)",
                     _ => null
                 };
                 if (action != null)
