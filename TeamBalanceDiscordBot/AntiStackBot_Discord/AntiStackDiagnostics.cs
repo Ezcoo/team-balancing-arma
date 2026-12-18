@@ -497,9 +497,9 @@ namespace A2WASPDiscordBot_Windows_App
                 string action = entry.Kind switch
                 {
                     "joined" => $"✅ joined {teamWithEmote} (⚖️)",
-                    "rejoined" => $"rejoined {teamWithEmote} (locked 🔒)",
+                    "rejoined" => $"rejoined {teamWithEmote} (🔒)",
                     "denied" => $"❌ denied {teamWithEmote} (⚖️)",
-                    "denied-locked" => $"❌ denied {teamWithEmote} (locked to {otherSide} 🔒)",
+                    "denied-locked" => $"❌ denied {teamWithEmote} (🔒{otherSide})",
                     "disconnected" => $"disconnected",
                     _ => null
                 };
