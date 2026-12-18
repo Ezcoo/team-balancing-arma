@@ -455,16 +455,23 @@ namespace A2WASPDiscordBot_Windows_App
                 if (entry == null || (entry.Side != 1 && entry.Side != 2) || entry.UnixSeconds <= 0)
                     continue;
 
-                string side = entry.Side == 1 ? "BLUFOR" : "OPFOR";
+                Side team = entry.Side == 1 ? Side.WEST : Side.EAST;
+                string side = team == Side.WEST ? "BLUFOR" : "OPFOR";
+                bool isJoin = entry.Kind == "joined" || entry.Kind == "rejoined";
+                string teamWithEmote = isJoin ? $"{PlayerList.GetSideEmote(team)} {side}" : side;
                 string action = entry.Kind switch
                 {
-                    "joined" => $"joined {side} (fresh)",
-                    "rejoined" => $"rejoined (locked to {side})",
+                    "joined" => $"joined {teamWithEmote} (fresh)",
+                    "rejoined" => $"rejoined {teamWithEmote} (locked)",
                     "disconnected" => $"disconnected (locked to {side})",
                     _ => null
                 };
                 if (action != null)
-                    lines.Add($"<t:{entry.UnixSeconds}:t> {FormatPlayerName(entry.Name)} — {action}");
+                {
+                    // Custom emote markup counts toward Discord's combined embed limit.
+                    string player = FormatPlayerName(entry.Name, isJoin ? 28 : 44);
+                    lines.Add($"<t:{entry.UnixSeconds}:t> {player} — {action}");
+                }
             }
             return string.Join("\n", lines);
         }
@@ -503,16 +510,20 @@ namespace A2WASPDiscordBot_Windows_App
             return description;
         }
 
-        internal static string FormatPlayerName(string name)
+        internal static string FormatPlayerName(string name) => FormatPlayerName(name, 44);
+
+        private static string FormatPlayerName(string name, int maxLength)
         {
             string singleLine = Regex.Replace(name ?? "", @"[\p{Cc}\p{Cf}\s]+", " ").Trim();
             if (singleLine.Length == 0)
                 return "Unknown player";
 
             string escaped = Regex.Replace(singleLine, @"[\\`*_~|<>\[\]()]", @"\$0");
-            if (escaped.Length <= 44)
+            if (escaped.Length <= maxLength)
                 return escaped;
-            int length = char.IsHighSurrogate(escaped[42]) ? 42 : 43;
+            int length = maxLength - 1;
+            if (char.IsHighSurrogate(escaped[length - 1]))
+                length--;
             return escaped.Substring(0, length).TrimEnd('\\') + "…";
         }
 
