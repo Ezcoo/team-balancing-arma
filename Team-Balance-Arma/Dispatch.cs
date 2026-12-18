@@ -1,6 +1,8 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using System.IO;
+using System.Reflection;
 using System.Runtime.InteropServices;
 using System.Text;
 
@@ -8,6 +10,43 @@ namespace TeamBalanceArma
 {
     public class Dispatch
     {
+        static Dispatch()
+        {
+            // The native Arma host does not apply the binding redirects from the extension's DLL config.
+            AppDomain.CurrentDomain.AssemblyResolve += ResolveUnsafeDependency;
+        }
+
+        private static Assembly ResolveUnsafeDependency(object sender, ResolveEventArgs args)
+        {
+            const string legacyUnsafe =
+                "System.Runtime.CompilerServices.Unsafe, Version=4.0.4.1, Culture=neutral, PublicKeyToken=b03f5f7f11d50a3a";
+            if (!string.Equals(args.Name, legacyUnsafe, StringComparison.OrdinalIgnoreCase))
+                return null;
+
+            switch (args.RequestingAssembly?.GetName().Name)
+            {
+                case null: // The CLR can omit the requester when JIT-compiling generic methods.
+                case "System.Threading.Tasks.Extensions":
+                case "System.Memory":
+                case "Google.Protobuf":
+                case "ZstdSharp":
+                    break;
+                default:
+                    return null;
+            }
+
+            string directory = Path.GetDirectoryName(typeof(Dispatch).Assembly.Location);
+            string path = Path.Combine(directory, "System.Runtime.CompilerServices.Unsafe.dll");
+            if (!File.Exists(path))
+                return null;
+
+            const string bundledUnsafe =
+                "System.Runtime.CompilerServices.Unsafe, Version=6.0.0.0, Culture=neutral, PublicKeyToken=b03f5f7f11d50a3a";
+            return string.Equals(AssemblyName.GetAssemblyName(path).FullName, bundledUnsafe, StringComparison.OrdinalIgnoreCase)
+                ? Assembly.LoadFrom(path)
+                : null;
+        }
+
         // Necessary stuff for Arma 2 to work
         [A2WASPDatabase.DllExport("_RVExtension@12", CallingConvention = CallingConvention.StdCall)]
 
