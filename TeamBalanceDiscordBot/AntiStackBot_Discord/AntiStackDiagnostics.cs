@@ -33,7 +33,7 @@ namespace A2WASPDiscordBot_Windows_App
 
         private sealed record Team(int Players, decimal RawSkill, decimal EffectiveSkill);
         private sealed record Sample(int Side, Team West, Team East, decimal Gap, decimal Adjustment,
-            decimal Weight, decimal HeadcountModifier, bool RecommendationQueued, DateTimeOffset SampledAt, string Roster);
+            decimal Weight, decimal HeadcountModifier, bool RecommendationQueued, DateTimeOffset SampledAt, string Roster, decimal? SignedSupplyCompensationPercent);
 
         private sealed class DiagnosticMessage
         {
@@ -303,18 +303,49 @@ namespace A2WASPDiscordBot_Windows_App
                 if (!reader.Read())
                     return null;
 
+                string roster = reader.IsDBNull(13) ? null : reader.GetString(13);
                 return new Sample(reader.GetInt32(0),
                     new Team(reader.GetInt32(1), reader.GetDecimal(3), reader.GetDecimal(5)),
                     new Team(reader.GetInt32(2), reader.GetDecimal(4), reader.GetDecimal(6)),
                     reader.GetDecimal(7), reader.GetDecimal(8), reader.GetDecimal(9), reader.GetDecimal(10),
                     reader.GetInt32(11) == 1, new DateTimeOffset(DateTime.SpecifyKind(reader.GetDateTime(12), DateTimeKind.Utc)),
-                    reader.IsDBNull(13) ? null : reader.GetString(13));
+                    roster, ReadSupplyCompensation(roster));
             }
             catch (MySqlException exception)
             {
                 Log.Write("Could not read AntiStack diagnostics: " + exception.Message, LogLevel.ERROR);
                 return null;
             }
+        }
+
+        private static decimal? ReadSupplyCompensation(string roster)
+        {
+            try
+            {
+                return DiagnosticsWarnings.ParseRoster(roster)?.SignedSupplyCompensationPercent;
+            }
+            catch (System.Text.Json.JsonException)
+            {
+                return null;
+            }
+        }
+
+        private static string FormatSupplyCompensation(decimal? signedPercent)
+        {
+            if (!signedPercent.HasValue)
+                return "Supply compensation status unavailable.";
+            if (signedPercent.Value == 0)
+                return "Supply compensation inactive.";
+
+            Side team = signedPercent.Value > 0 ? Side.WEST : Side.EAST;
+            string side = team == Side.WEST ? "BLUFOR" : "OPFOR";
+            string intensity = Math.Abs(signedPercent.Value) switch
+            {
+                < 30 => "mild",
+                < 60 => "moderate",
+                _ => "strong"
+            };
+            return $"Supply compensation active for {PlayerList.GetSideEmote(team)} {side} ({intensity})";
         }
 
         private static Embed BuildEmbed(Sample sample)
@@ -362,6 +393,7 @@ namespace A2WASPDiscordBot_Windows_App
                 .AddField("\nSkill-minutes tracking\n",
                     $"{FormatTeamAmount(sample.Gap, "0")} skill-minutes total surplus\n" +
                     $"{FormatGapRate(sample.Gap, westMinusEastRate)} skill-minutes / min\n")
+                .AddField("Supply compensation", FormatSupplyCompensation(sample.SignedSupplyCompensationPercent))
                 .AddField("\nConfiguration parameters\n",
                     $"Team skill multiplier per extra player: **{headcountRate:0.# %}**\n" +
                     $"Skill-minute weight: **{sample.Weight*100:0.} %**\n" +

@@ -75,12 +75,16 @@ namespace TeamBalanceArma
             decimal[] sample = null;
             Dictionary<long, (string Name, int Side)> roster = null;
             string[] ingameIds = null;
+            decimal? supplyCompensation = null;
             if (command != "1005")
             {
                 string[] sections = command.Split(new[] { '|' }, 3);
                 string[] parts = sections[0].Split(',');
                 if (sections.Length >= 2)
+                {
+                    supplyCompensation = ParseSupplyCompensation(sections[1]);
                     roster = ParseRoster(sections[1]);
+                }
                 if (sections.Length == 3)
                     ingameIds = sections[2].Split(new[] { ',' }, StringSplitOptions.RemoveEmptyEntries);
                 if (parts.Length != Fields.Length + 1)
@@ -99,12 +103,12 @@ namespace TeamBalanceArma
             var age = Stopwatch.StartNew();
             lock (SnapshotLock)
             {
-                pendingWrite = pendingWrite.ContinueWith(_ => SaveSnapshot(sample, roster, ingameIds, age), TaskScheduler.Default);
+                pendingWrite = pendingWrite.ContinueWith(_ => SaveSnapshot(sample, roster, ingameIds, supplyCompensation, age), TaskScheduler.Default);
             }
             return "[1]";
         }
 
-        private static void SaveSnapshot(decimal[] sample, Dictionary<long, (string Name, int Side)> roster, string[] ingameIds, Stopwatch age)
+        private static void SaveSnapshot(decimal[] sample, Dictionary<long, (string Name, int Side)> roster, string[] ingameIds, decimal? supplyCompensation, Stopwatch age)
         {
             if (sample != null && age.Elapsed.TotalSeconds >= 75)
                 return;
@@ -126,7 +130,7 @@ namespace TeamBalanceArma
                         {
                             try
                             {
-                                rosterJson = ReadRosterSkills(connection, roster, ingameIds);
+                                rosterJson = ReadRosterSkills(connection, roster, ingameIds, supplyCompensation);
                             }
                             catch (MySqlException exception)
                             {
@@ -166,6 +170,22 @@ namespace TeamBalanceArma
             }
         }
 
+        private static decimal? ParseSupplyCompensation(string payload)
+        {
+            // Older extensions skip this prefix because it has no roster name array.
+            const string prefix = "supply=";
+            if (!payload.StartsWith(prefix, StringComparison.Ordinal))
+                return null;
+
+            int end = payload.IndexOf(';');
+            string value = end < 0 ? payload.Substring(prefix.Length) : payload.Substring(prefix.Length, end - prefix.Length);
+            if (decimal.TryParse(value, NumberStyles.Float, CultureInfo.InvariantCulture, out decimal percent)
+                && percent >= -100 && percent <= 100)
+                return percent;
+
+            return null;
+        }
+
         private static Dictionary<long, (string Name, int Side)> ParseRoster(string payload)
         {
             var roster = new Dictionary<long, (string Name, int Side)>();
@@ -202,7 +222,7 @@ namespace TeamBalanceArma
             return new string(name);
         }
 
-        private static string ReadRosterSkills(MySqlConnection connection, Dictionary<long, (string Name, int Side)> roster, string[] ingameIds)
+        private static string ReadRosterSkills(MySqlConnection connection, Dictionary<long, (string Name, int Side)> roster, string[] ingameIds, decimal? supplyCompensation)
         {
             var skills = new Dictionary<long, double>();
             if (roster.Count > 0)
@@ -259,7 +279,8 @@ namespace TeamBalanceArma
                 IngameIds = ingameIds,
                 TrackedCount = trackedCount,
                 LastFlushUnixSeconds = Players.LastPlayerListFlushUnixSeconds,
-                Activity = activity
+                Activity = activity,
+                SignedSupplyCompensationPercent = supplyCompensation
             });
         }
     }

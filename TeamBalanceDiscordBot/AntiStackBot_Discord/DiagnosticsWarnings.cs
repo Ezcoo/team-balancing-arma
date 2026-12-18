@@ -17,7 +17,7 @@ namespace A2WASPDiscordBot_Windows_App
         internal sealed record PlayerSkill(string Guid, string Name, decimal Skill, int Side = 0);
         internal sealed record PlayerActivity(string Kind, string Name, int Side, long UnixSeconds);
         internal sealed record Roster(PlayerSkill[] Players, string[] IngameIds, int? TrackedCount,
-            long LastFlushUnixSeconds = 0, PlayerActivity[] Activity = null);
+            long LastFlushUnixSeconds = 0, PlayerActivity[] Activity = null, decimal? SignedSupplyCompensationPercent = null);
 
         private DateTimeOffset? previousSample;
         private long lastSeenFlush;
