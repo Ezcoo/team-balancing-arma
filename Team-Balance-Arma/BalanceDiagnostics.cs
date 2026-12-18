@@ -18,7 +18,7 @@ namespace TeamBalanceArma
         private static readonly Queue<object> RecentActivity = new Queue<object>();
         private static readonly Dictionary<long, DateTimeOffset> LastShownJoin = new Dictionary<long, DateTimeOffset>();
         private static readonly TimeSpan LockedJoinCooldown = TimeSpan.FromMinutes(1);
-        private const int ActivityLimit = 20;
+        private const int ActivityLimit = 25;
 
         private static readonly string[] Fields =
         {
@@ -30,8 +30,12 @@ namespace TeamBalanceArma
         internal static string RecordActivity(string command, DateTimeOffset now)
         {
             string[] parts = command.Split(new[] { ',' }, 5);
-            if (parts.Length != 5 ||
-                !(parts[1] == "joined" || parts[1] == "rejoined" || parts[1] == "disconnected") ||
+            if (parts.Length != 5)
+                return "[-1]";
+
+            string kind = parts[1];
+            bool successfulJoin = kind == "joined" || kind == "rejoined";
+            if (!(successfulJoin || kind == "disconnected" || kind == "denied" || kind == "denied-locked") ||
                 !long.TryParse(parts[2], NumberStyles.None, CultureInfo.InvariantCulture, out long guid) || guid <= 0 ||
                 !int.TryParse(parts[3], NumberStyles.None, CultureInfo.InvariantCulture, out int side) || (side != 1 && side != 2) ||
                 !parts[4].StartsWith("[", StringComparison.Ordinal) || !parts[4].EndsWith("]", StringComparison.Ordinal))
@@ -39,7 +43,7 @@ namespace TeamBalanceArma
 
             lock (ActivityLock)
             {
-                if (parts[1] != "disconnected")
+                if (successfulJoin)
                 {
                     foreach (long expired in LastShownJoin.Where(entry => now - entry.Value >= LockedJoinCooldown)
                         .Select(entry => entry.Key).ToArray())
@@ -47,7 +51,7 @@ namespace TeamBalanceArma
                         LastShownJoin.Remove(expired);
                     }
 
-                    if (parts[1] == "rejoined" && LastShownJoin.ContainsKey(guid))
+                    if (kind == "rejoined" && LastShownJoin.ContainsKey(guid))
                         return "[1]";
 
                     LastShownJoin[guid] = now;
@@ -55,7 +59,7 @@ namespace TeamBalanceArma
 
                 RecentActivity.Enqueue(new
                 {
-                    Kind = parts[1],
+                    Kind = kind,
                     Name = DecodeName(parts[4]),
                     Side = side,
                     UnixSeconds = now.ToUnixTimeSeconds()

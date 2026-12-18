@@ -393,7 +393,7 @@ namespace A2WASPDiscordBot_Windows_App
         private static Embed BuildRosterEmbed(Sample sample, string description, string activity)
         {
             var embed = new EmbedBuilder().WithTitle(RosterTitle);
-            const string activityHeading = "Recent joins and disconnects";
+            const string activityHeading = "Recent join activity and disconnects";
             if (string.IsNullOrEmpty(activity))
             {
                 embed.AddField(activityHeading, "No activity recorded yet.");
@@ -425,6 +425,8 @@ namespace A2WASPDiscordBot_Windows_App
 
             int descriptionLimit = Math.Min(EmbedBuilder.MaxDescriptionLength, EmbedBuilder.MaxEmbedLength - embed.Length);
             if (description.Length > descriptionLimit)
+                description = FormatRosterDescription(sample?.Roster, maxPlayerNameLength: 32);
+            if (description.Length > descriptionLimit)
             {
                 int lastLine = description.LastIndexOf('\n', descriptionLimit - 2);
                 description = description.Substring(0, Math.Max(0, lastLine)) + "\n…";
@@ -450,33 +452,36 @@ namespace A2WASPDiscordBot_Windows_App
                 return "";
 
             var lines = new List<string>();
-            foreach (var entry in activity.Reverse().Take(20))
+            foreach (var entry in activity.Reverse().Take(25))
             {
                 if (entry == null || (entry.Side != 1 && entry.Side != 2) || entry.UnixSeconds <= 0)
                     continue;
 
                 Side team = entry.Side == 1 ? Side.WEST : Side.EAST;
                 string side = team == Side.WEST ? "BLUFOR" : "OPFOR";
-                bool isJoin = entry.Kind == "joined" || entry.Kind == "rejoined";
-                string teamWithEmote = isJoin ? $"{PlayerList.GetSideEmote(team)} {side}" : side;
+                string otherSide = team == Side.WEST ? "OPFOR" : "BLUFOR";
+                bool isDisconnect = entry.Kind == "disconnected";
+                string teamWithEmote = isDisconnect ? side : $"{PlayerList.GetSideEmote(team)} {side}";
                 string action = entry.Kind switch
                 {
-                    "joined" => $"joined {teamWithEmote} (fresh)",
+                    "joined" => $"✅ joined {teamWithEmote} (fresh)",
                     "rejoined" => $"rejoined {teamWithEmote} (locked)",
+                    "denied" => $"❌ denied {teamWithEmote}",
+                    "denied-locked" => $"❌ denied {teamWithEmote} (locked to {otherSide})",
                     "disconnected" => $"disconnected (locked to {side})",
                     _ => null
                 };
                 if (action != null)
                 {
                     // Custom emote markup counts toward Discord's combined embed limit.
-                    string player = FormatPlayerName(entry.Name, isJoin ? 28 : 44);
+                    string player = FormatPlayerName(entry.Name, isDisconnect ? 44 : 28);
                     lines.Add($"<t:{entry.UnixSeconds}:t> {player} — {action}");
                 }
             }
             return string.Join("\n", lines);
         }
 
-        private static string FormatRosterDescription(string roster)
+        private static string FormatRosterDescription(string roster, int maxPlayerNameLength = 44)
         {
             if (roster == null)
                 return "Waiting for a fresh player roster.";
@@ -498,7 +503,7 @@ namespace A2WASPDiscordBot_Windows_App
 
             string FormatSection(string heading, IEnumerable<DiagnosticsWarnings.PlayerSkill> team)
             {
-                string lines = string.Join("\n", team.Select(player => $"{FormatPlayerName(player.Name)} — **{player.Skill:0}**"));
+                string lines = string.Join("\n", team.Select(player => $"{FormatPlayerName(player.Name, maxPlayerNameLength)} — **{player.Skill:0}**"));
                 return $"{heading}\n{(lines.Length > 0 ? lines : "No players.")}";
             }
 
