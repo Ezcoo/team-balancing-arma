@@ -501,7 +501,7 @@ namespace A2WASPDiscordBot_Windows_App
                     "rejoined" => $"rejoined {teamWithEmote} (🔒)",
                     "denied" => $"❌ denied {teamWithEmote} (⚖️)",
                     "denied-locked" => $"❌ denied {teamWithEmote} (🔒{otherSide})",
-                    "disconnected" => $"disconnected {disconnectSadness}",
+                    "disconnected" => $"left {disconnectSadness}",
                     _ => null
                 };
                 if (action != null)
