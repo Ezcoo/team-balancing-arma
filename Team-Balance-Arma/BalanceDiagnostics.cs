@@ -15,7 +15,11 @@ namespace TeamBalanceArma
         private static Task pendingWrite = Task.FromResult(0);
 
         private static readonly object ActivityLock = new object();
-        private static readonly Queue<object> RecentActivity = new Queue<object>();
+        private static readonly List<(DateTimeOffset OccurredAt, object Payload)> RecentActivity =
+            new List<(DateTimeOffset OccurredAt, object Payload)>();
+        private static readonly Dictionary<long, (DateTimeOffset OccurredAt, object Payload)> PendingDisconnects =
+            new Dictionary<long, (DateTimeOffset OccurredAt, object Payload)>();
+        private static readonly TimeSpan DisconnectDelay = TimeSpan.FromMinutes(1);
         private static readonly Dictionary<long, DateTimeOffset> LastShownJoin = new Dictionary<long, DateTimeOffset>();
         private static readonly TimeSpan LockedJoinCooldown = TimeSpan.FromMinutes(1);
         private const int ActivityLimit = 25;
@@ -43,8 +47,12 @@ namespace TeamBalanceArma
 
             lock (ActivityLock)
             {
+                PublishDueDisconnects(now);
                 if (successfulJoin)
                 {
+                    if (PendingDisconnects.Remove(guid) && kind == "rejoined")
+                        return "[1]";
+
                     foreach (long expired in LastShownJoin.Where(entry => now - entry.Value >= LockedJoinCooldown)
                         .Select(entry => entry.Key).ToArray())
                     {
@@ -57,17 +65,51 @@ namespace TeamBalanceArma
                     LastShownJoin[guid] = now;
                 }
 
-                RecentActivity.Enqueue(new
+                var activity = (OccurredAt: now, Payload: (object)new
                 {
                     Kind = kind,
                     Name = DecodeName(parts[4]),
                     Side = side,
                     UnixSeconds = now.ToUnixTimeSeconds()
                 });
-                if (RecentActivity.Count > ActivityLimit)
-                    RecentActivity.Dequeue();
+                if (kind == "disconnected")
+                {
+                    if (!PendingDisconnects.ContainsKey(guid))
+                        PendingDisconnects.Add(guid, activity);
+                }
+                else
+                {
+                    AddPublishedActivity(activity);
+                }
             }
             return "[1]";
+        }
+
+        private static void PublishDueDisconnects(DateTimeOffset now)
+        {
+            foreach (var pending in PendingDisconnects.Where(entry => now - entry.Value.OccurredAt >= DisconnectDelay).ToArray())
+            {
+                AddPublishedActivity(pending.Value);
+                PendingDisconnects.Remove(pending.Key);
+            }
+        }
+
+        private static void AddPublishedActivity((DateTimeOffset OccurredAt, object Payload) activity)
+        {
+            // Keep the original disconnect time and chronological order even though publication is delayed.
+            int previous = RecentActivity.FindLastIndex(entry => entry.OccurredAt <= activity.OccurredAt);
+            RecentActivity.Insert(previous + 1, activity);
+            if (RecentActivity.Count > ActivityLimit)
+                RecentActivity.RemoveAt(0);
+        }
+
+        private static object[] ReadRecentActivity(DateTimeOffset now)
+        {
+            lock (ActivityLock)
+            {
+                PublishDueDisconnects(now);
+                return RecentActivity.Select(entry => entry.Payload).ToArray();
+            }
         }
 
         public static string QueueSnapshot(string command)
@@ -76,7 +118,12 @@ namespace TeamBalanceArma
             Dictionary<long, (string Name, int Side)> roster = null;
             string[] ingameIds = null;
             decimal? supplyCompensation = null;
-            if (command != "1005")
+            if (command == "1005")
+            {
+                lock (ActivityLock)
+                    PendingDisconnects.Clear();
+            }
+            else
             {
                 string[] sections = command.Split(new[] { '|' }, 3);
                 string[] parts = sections[0].Split(',');
@@ -269,9 +316,7 @@ namespace TeamBalanceArma
                     Log.Write("Could not read the AntiStack tracked player count: " + exception.Message, LogLevel.ERROR);
                 }
             }
-            object[] activity;
-            lock (ActivityLock)
-                activity = RecentActivity.ToArray();
+            object[] activity = ReadRecentActivity(DateTimeOffset.UtcNow);
 
             return new JavaScriptSerializer().Serialize(new
             {
