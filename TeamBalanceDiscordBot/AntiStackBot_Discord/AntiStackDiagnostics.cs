@@ -603,6 +603,6 @@ namespace A2WASPDiscordBot_Windows_App
         }
 
         private static string FormatTeam(Team team) =>
-            $"Players: **{team.Players}**\nRaw skill: **{team.RawSkill:0.#}**\n__Effective skill__: **{team.EffectiveSkill:0.#}**";
+            $"Players: **{team.Players}**\n**Raw skill:** **{team.RawSkill:0.#}**\n__Effective skill__: **{team.EffectiveSkill:0.#}**";
     }
 }
